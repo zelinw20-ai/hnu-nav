@@ -4,6 +4,7 @@ import { loadBuildings } from './dataClean';
 import { getCenter,geoToScene } from './geo';
 import {getBuildingColor,getBuildingHeight} from './buildingStyle'
 import { loadRoads } from './roadData'
+import {loadWater} from './waterData'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
  import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
   import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
@@ -12,7 +13,7 @@ export class Engine{
     el:HTMLDivElement;
     screen : THREE.Scene=new THREE.Scene();//场景
     camera : THREE.PerspectiveCamera;//相机
-    renderer : THREE.WebGLRenderer=new THREE.WebGLRenderer({antialias:true});//渲染器
+    renderer : THREE.WebGLRenderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer: true});//渲染器
     ground = new THREE.Mesh(
     new THREE.PlaneGeometry(4000, 4000),        // 4000×4000，盖住校园（±2000 范围）
     new THREE.MeshLambertMaterial({ color: 0xd8d8c8 })  // 浅土色
@@ -46,7 +47,7 @@ export class Engine{
         this.screen.background = new THREE.Color(0xdfe8f0)   // 替换现在的 0xffffff
         this.screen.fog = new THREE.Fog(0xdfe8f0, 3000, 7000)
 
-        this.camera=new THREE.PerspectiveCamera(45 , this.el.clientWidth / this.el.clientHeight, 0.1 , 10000);
+        this.camera=new THREE.PerspectiveCamera(45 , this.el.clientWidth / this.el.clientHeight, 1 , 6000);
         this.camera.position.set(500, 1000, 500);
         this.camera.lookAt(0,0,0);
         
@@ -61,6 +62,8 @@ export class Engine{
         this.controls=new OrbitControls(this.camera,this.renderer.domElement)
         this.controls.enableDamping=true;
         this.controls.zoomToCursor = true
+        this.controls.minDistance=20
+        this.controls.maxDistance=6000
 
         this.dirLight.position.set(1500, 3000, 1500)
         this.dirLight.castShadow = true
@@ -104,6 +107,7 @@ export class Engine{
     async buildingCampus(){
         const buildings= await loadBuildings();
         const roads=await loadRoads();
+        const waters=await loadWater();
         if(this.disposed){
             return
         }
@@ -128,7 +132,7 @@ export class Engine{
             }
         }
         const lineMaterial=new LineMaterial({
-             color: 0x000000,
+             color: 0xc0c0c0,
              linewidth: 5
             })
         lineMaterial.resolution.set(this.el.clientWidth, this.el.clientHeight)
@@ -142,8 +146,31 @@ export class Engine{
             geometry.setPositions(position)                     // 吃扁平数组 [x,y,z,...]
             this.screen.add(new Line2(geometry, lineMaterial))
         }
+        const waterMaterial=new THREE.MeshLambertMaterial({
+            color:0x9ec8d8,
+            transparent:true,
+            opacity:0.8,
+            side:THREE.DoubleSide   
+        })
+        for(let w of waters){
+            const shape=new THREE.Shape();
+            const firstPoint=w.vertices[0]
+                if(firstPoint){
+                const fp=geoToScene(firstPoint[0],firstPoint[1],center)
+                shape.moveTo(fp.x,fp.z)
+                    for(let p of w.vertices.slice(1)){
+                        const point=geoToScene(p[0],p[1],center)
+                        shape.lineTo(point.x,point.z)
+                    }
+                const geometry = new THREE.ShapeGeometry(shape)
+                geometry.rotateX(-Math.PI/2)
+                const mesh=new THREE.Mesh(geometry,waterMaterial)
+                mesh.position.y=0.1                // 地面 0 / 道路 0.2 之间
+                mesh.receiveShadow=true
+                this.screen.add(mesh)
+                }
+        }
     }
-
     resetView(){
         this.controls.reset();
     }
