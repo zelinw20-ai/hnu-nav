@@ -1,0 +1,150 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { loadBuildings } from './dataClean';
+import { getCenter,geoToScene } from './geo';
+import {getBuildingColor,getBuildingHeight} from './buildingStyle'
+import { loadRoads } from './roadData'
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+  import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+
+export class Engine{
+    el:HTMLDivElement;
+    screen : THREE.Scene=new THREE.Scene();//场景
+    camera : THREE.PerspectiveCamera;//相机
+    renderer : THREE.WebGLRenderer=new THREE.WebGLRenderer({antialias:true});//渲染器
+    ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(4000, 4000),        // 4000×4000，盖住校园（±2000 范围）
+    new THREE.MeshLambertMaterial({ color: 0xd8d8c8 })  // 浅土色
+  )//地面
+    controls: OrbitControls;//轨道控制器
+    dirLight = new THREE.DirectionalLight(0xfff0d8, 1.5)   // 白色，强度 1.5  平型光
+    ambLight = new THREE.AmbientLight(0xccd8e8, 0.6)   // 强度 0.6，比平行光弱  环境光
+
+    private disposed:boolean=false;
+    private materialMap:Map<string,THREE.MeshLambertMaterial>=new Map()
+
+    private getMaterial(building:string):THREE.MeshLambertMaterial{
+        let m=this.materialMap.get(building)
+        if(!m){
+            m=new THREE.MeshLambertMaterial({color:getBuildingColor(building)})
+            this.materialMap.set(building,m)
+        }
+        return m
+    }
+
+    resizeHandle=()=>{
+        this.camera.aspect = this.el.clientWidth / this.el.clientHeight
+        this.camera.updateProjectionMatrix()
+        this.renderer.setSize(this.el.clientWidth, this.el.clientHeight)
+    }
+
+    constructor(el:HTMLDivElement){
+
+        this.el=el;
+
+        this.screen.background = new THREE.Color(0xdfe8f0)   // 替换现在的 0xffffff
+        this.screen.fog = new THREE.Fog(0xdfe8f0, 3000, 7000)
+
+        this.camera=new THREE.PerspectiveCamera(45 , this.el.clientWidth / this.el.clientHeight, 0.1 , 10000);
+        this.camera.position.set(500, 1000, 500);
+        this.camera.lookAt(0,0,0);
+        
+        this.renderer.setSize(this.el.clientWidth, this.el.clientHeight);
+        this.renderer.shadowMap.enabled = true//开启阴影
+
+        this.ground.rotation.x = -Math.PI / 2              // 平面默认竖着，转 90° 让它躺平
+        this.ground.position.y = 0        
+        this.ground.receiveShadow = true                  // 放在 y=0（楼底）
+        this.screen.add(this.ground)
+
+        this.controls=new OrbitControls(this.camera,this.renderer.domElement)
+        this.controls.enableDamping=true;
+        this.controls.zoomToCursor = true
+
+        this.dirLight.position.set(1500, 3000, 1500)
+        this.dirLight.castShadow = true
+        this.dirLight.shadow.camera.left = -1500
+        this.dirLight.shadow.camera.right = 1500
+        this.dirLight.shadow.camera.top = 1500
+        this.dirLight.shadow.camera.bottom = -1500
+        this.dirLight.shadow.camera.near = 10
+        this.dirLight.shadow.camera.far = 10000
+        this.dirLight.shadow.mapSize.set(4096, 4096)    
+
+        this.screen.add(this.dirLight)
+        this.screen.add(this.ambLight)
+        
+        this.renderer.setAnimationLoop(()=>{
+            this.controls.update();
+            this.renderer.render(this.screen,this.camera);
+        })
+
+        window.addEventListener('resize',this.resizeHandle)
+        this.el.appendChild(this.renderer.domElement);
+        this.buildingCampus();
+    }
+
+    dispose(){
+        this.disposed=true;
+        this.renderer.setAnimationLoop(null)
+        window.removeEventListener('resize',this.resizeHandle)
+        this.controls.dispose()
+        this.renderer.dispose()
+        this.renderer.domElement.remove()
+        this.screen.traverse(obj => {
+        if (obj instanceof THREE.Mesh) {
+                obj.geometry.dispose()
+                obj.material.dispose()
+            }
+        })
+        this.renderer.forceContextLoss()
+    }
+
+    async buildingCampus(){
+        const buildings= await loadBuildings();
+        const roads=await loadRoads();
+        if(this.disposed){
+            return
+        }
+        const center=getCenter(buildings);
+        for(let b of buildings){
+            const shape=new THREE.Shape();
+            const firstPoint=b.vertices[0]
+            if(firstPoint){
+                const first=geoToScene(firstPoint[0],firstPoint[1],center)
+                shape.moveTo(first.x,first.z)
+                for(let p of b.vertices.slice(1)){
+                    const point=geoToScene(p[0],p[1],center)
+                    shape.lineTo(point.x,point.z)
+                }
+                const geometry=new THREE.ExtrudeGeometry(shape,{depth:getBuildingHeight(b.building)})
+                geometry.rotateX(-Math.PI/2)
+                const mesh=new THREE.Mesh(geometry,this.getMaterial(b.building))
+                mesh.castShadow = true
+                this.screen.add(mesh)
+            }else{
+                console.log('building has no first point')
+            }
+        }
+        const lineMaterial=new LineMaterial({
+             color: 0x000000,
+             linewidth: 5
+            })
+        lineMaterial.resolution.set(this.el.clientWidth, this.el.clientHeight)
+        for(let r of roads){
+            const position:number[]=[]
+            for(let v of r.vertices){
+                const p=geoToScene(v[0],v[1],center)
+                position.push(p.x,0.2,-p.z)
+            }
+            const geometry = new LineGeometry()
+            geometry.setPositions(position)                     // 吃扁平数组 [x,y,z,...]
+            this.screen.add(new Line2(geometry, lineMaterial))
+        }
+    }
+
+    resetView(){
+        this.controls.reset();
+    }
+}
