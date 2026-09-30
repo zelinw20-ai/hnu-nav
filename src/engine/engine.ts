@@ -6,14 +6,19 @@ import {getBuildingColor,getBuildingHeight} from './buildingStyle'
 import { loadRoads } from './roadData'
 import {loadWater} from './waterData'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
- import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-  import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+import { CSS2DObject,CSS2DRenderer } from 'three/examples/jsm/Addons.js';
+import { label } from 'three/tsl';
+
 
 export class Engine{
     el:HTMLDivElement;
     screen : THREE.Scene=new THREE.Scene();//场景
     camera : THREE.PerspectiveCamera;//相机
     renderer : THREE.WebGLRenderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer: true});//渲染器
+    labelRenderer:CSS2DRenderer=new CSS2DRenderer();//2D渲染器
+    
     ground = new THREE.Mesh(
     new THREE.PlaneGeometry(4000, 4000),        // 4000×4000，盖住校园（±2000 范围）
     new THREE.MeshLambertMaterial({ color: 0xd8d8c8 })  // 浅土色
@@ -24,6 +29,7 @@ export class Engine{
 
     private disposed:boolean=false;
     private materialMap:Map<string,THREE.MeshLambertMaterial>=new Map()
+    private labels:CSS2DObject[]=[]
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -38,6 +44,7 @@ export class Engine{
         this.camera.aspect = this.el.clientWidth / this.el.clientHeight
         this.camera.updateProjectionMatrix()
         this.renderer.setSize(this.el.clientWidth, this.el.clientHeight)
+        this.labelRenderer.setSize(this.el.clientWidth, this.el.clientHeight)
     }
 
     constructor(el:HTMLDivElement){
@@ -53,6 +60,11 @@ export class Engine{
         
         this.renderer.setSize(this.el.clientWidth, this.el.clientHeight);
         this.renderer.shadowMap.enabled = true//开启阴影
+        this.labelRenderer.setSize(this.el.clientWidth, this.el.clientHeight);
+        this.labelRenderer.domElement.style.position='absolute'
+        this.labelRenderer.domElement.style.top='0'
+        this.labelRenderer.domElement.style.pointerEvents='none'
+        this.el.appendChild(this.labelRenderer.domElement)
 
         this.ground.rotation.x = -Math.PI / 2              // 平面默认竖着，转 90° 让它躺平
         this.ground.position.y = 0        
@@ -81,6 +93,18 @@ export class Engine{
         this.renderer.setAnimationLoop(()=>{
             this.controls.update();
             this.renderer.render(this.screen,this.camera);
+            this.labelRenderer.render(this.screen, this.camera)
+            for(let label of this.labels){
+                const dist=this.camera.position.distanceTo(label.position)
+                if(dist<label.userData.minDist){
+                    label.element.style.opacity='1'
+                }else if(dist>label.userData.maxDist){
+                    label.element.style.opacity='0'
+                }else if(dist<label.userData.maxDist&&dist>label.userData.minDist){
+                    label.element.style.opacity=(1-(dist-label.userData.minDist)/(label.userData.maxDist-label.userData.minDist)).toString()
+                }
+            }
+               
         })
 
         window.addEventListener('resize',this.resizeHandle)
@@ -95,6 +119,7 @@ export class Engine{
         this.controls.dispose()
         this.renderer.dispose()
         this.renderer.domElement.remove()
+        this.labelRenderer.domElement.remove()
         this.screen.traverse(obj => {
         if (obj instanceof THREE.Mesh) {
                 obj.geometry.dispose()
@@ -129,6 +154,30 @@ export class Engine{
                 this.screen.add(mesh)
             }else{
                 console.log('building has no first point')
+            }
+            if(b.name){
+                let sumlon:number=0
+                let sumlat:number=0
+                for(let [lon,lat] of b.vertices){
+                    sumlon+=lon
+                    sumlat+=lat
+                }
+                const n=b.vertices.length
+                const c=geoToScene(sumlon/n,sumlat/n,center)
+                const h=getBuildingHeight(b.building)
+                const div=document.createElement('div')
+                div.textContent=b.name
+                div.className='building-label'
+                const label=new CSS2DObject(div)
+                label.position.set(c.x,h+1,-c.z)
+                label.userData={
+                    minDist:500,
+                    maxDist:800
+                }
+                this.screen.add(label)
+                this.labels.push(label)
+            }else{
+                console.log('building has no name')
             }
         }
         const lineMaterial=new LineMaterial({
