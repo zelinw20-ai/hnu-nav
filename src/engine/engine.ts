@@ -1,18 +1,27 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadBuildings } from './dataClean';
+import type {Building} from './dataClean';
 import { getCenter,geoToScene } from './geo';
 import {getBuildingColor,getBuildingHeight} from './buildingStyle'
 import { loadRoads } from './roadData'
+import {loadWater} from './waterData'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
- import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-  import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
+import { CSS2DObject,CSS2DRenderer } from 'three/examples/jsm/Addons.js';
+import { label } from 'three/tsl';
+import { render } from 'vue';
+import { NumberController } from 'three/examples/jsm/libs/lil-gui.module.min.js';
+
 
 export class Engine{
     el:HTMLDivElement;
     screen : THREE.Scene=new THREE.Scene();//场景
     camera : THREE.PerspectiveCamera;//相机
-    renderer : THREE.WebGLRenderer=new THREE.WebGLRenderer({antialias:true});//渲染器
+    renderer : THREE.WebGLRenderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer: true});//渲染器
+    labelRenderer:CSS2DRenderer=new CSS2DRenderer();//2D渲染器
+    
     ground = new THREE.Mesh(
     new THREE.PlaneGeometry(4000, 4000),        // 4000×4000，盖住校园（±2000 范围）
     new THREE.MeshLambertMaterial({ color: 0xd8d8c8 })  // 浅土色
@@ -23,6 +32,8 @@ export class Engine{
 
     private disposed:boolean=false;
     private materialMap:Map<string,THREE.MeshLambertMaterial>=new Map()
+    private labels:CSS2DObject[]=[]
+    private buildingsMesh:THREE.Mesh[]=[]
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -37,6 +48,7 @@ export class Engine{
         this.camera.aspect = this.el.clientWidth / this.el.clientHeight
         this.camera.updateProjectionMatrix()
         this.renderer.setSize(this.el.clientWidth, this.el.clientHeight)
+        this.labelRenderer.setSize(this.el.clientWidth, this.el.clientHeight)
     }
 
     constructor(el:HTMLDivElement){
@@ -46,12 +58,17 @@ export class Engine{
         this.screen.background = new THREE.Color(0xdfe8f0)   // 替换现在的 0xffffff
         this.screen.fog = new THREE.Fog(0xdfe8f0, 3000, 7000)
 
-        this.camera=new THREE.PerspectiveCamera(45 , this.el.clientWidth / this.el.clientHeight, 0.1 , 10000);
+        this.camera=new THREE.PerspectiveCamera(45 , this.el.clientWidth / this.el.clientHeight, 1 , 6000);
         this.camera.position.set(500, 1000, 500);
         this.camera.lookAt(0,0,0);
         
         this.renderer.setSize(this.el.clientWidth, this.el.clientHeight);
-        this.renderer.shadowMap.enabled = true//开启阴影
+        this.renderer.shadowMap.enabled = false //开启阴影
+        this.labelRenderer.setSize(this.el.clientWidth, this.el.clientHeight);
+        this.labelRenderer.domElement.style.position='absolute'
+        this.labelRenderer.domElement.style.top='0'
+        this.labelRenderer.domElement.style.pointerEvents='none'
+        this.el.appendChild(this.labelRenderer.domElement)
 
         this.ground.rotation.x = -Math.PI / 2              // 平面默认竖着，转 90° 让它躺平
         this.ground.position.y = 0        
@@ -59,8 +76,12 @@ export class Engine{
         this.screen.add(this.ground)
 
         this.controls=new OrbitControls(this.camera,this.renderer.domElement)
-        this.controls.enableDamping=true;
+        this.controls.enableDamping=false ;
         this.controls.zoomToCursor = true
+        this.controls.minDistance=20
+        this.controls.maxDistance=6000
+        this.controls.addEventListener('change',this.render)
+        
 
         this.dirLight.position.set(1500, 3000, 1500)
         this.dirLight.castShadow = true
@@ -74,16 +95,50 @@ export class Engine{
 
         this.screen.add(this.dirLight)
         this.screen.add(this.ambLight)
+
         
-        this.renderer.setAnimationLoop(()=>{
+        
+        /*this.renderer.setAnimationLoop(()=>{
             this.controls.update();
             this.renderer.render(this.screen,this.camera);
-        })
+            this.labelRenderer.render(this.screen, this.camera)
+            for(let label of this.labels){
+                const dist=this.camera.position.distanceTo(label.position)
+                if(dist<label.userData.minDist){
+                    label.element.style.opacity='1'
+                }else if(dist>label.userData.maxDist){
+                    label.element.style.opacity='0'
+                }else if(dist<label.userData.maxDist&&dist>label.userData.minDist){
+                    label.element.style.opacity=(1-(dist-label.userData.minDist)/(label.userData.maxDist-label.userData.minDist)).toString()
+                }
+            }
+               
+        })*/
 
         window.addEventListener('resize',this.resizeHandle)
         this.el.appendChild(this.renderer.domElement);
         this.buildingCampus();
+        this.render()
     }
+
+
+    render = () => {
+            this.renderer.render(this.screen, this.camera)
+            this.labelRenderer.render(this.screen, this.camera)
+            for (const label of this.labels) {
+                const dist = this.camera.position.distanceTo(label.position)
+                if (dist < label.userData.minDist) {
+                    label.element.style.opacity = '1'
+                    } else if (dist > label.userData.maxDist) {
+                    label.element.style.opacity = '0'
+                    } else {
+                    label.element.style.opacity =
+                        (1 - (dist - label.userData.minDist) /
+                        (label.userData.maxDist - label.userData.minDist)).toString()
+                    }
+                }
+            }
+
 
     dispose(){
         this.disposed=true;
@@ -92,8 +147,9 @@ export class Engine{
         this.controls.dispose()
         this.renderer.dispose()
         this.renderer.domElement.remove()
+        this.labelRenderer.domElement.remove()
         this.screen.traverse(obj => {
-        if (obj instanceof THREE.Mesh) {
+        if (obj instanceof THREE.Mesh||obj instanceof THREE.Line) {
                 obj.geometry.dispose()
                 obj.material.dispose()
             }
@@ -104,6 +160,7 @@ export class Engine{
     async buildingCampus(){
         const buildings= await loadBuildings();
         const roads=await loadRoads();
+        const waters=await loadWater();
         if(this.disposed){
             return
         }
@@ -122,13 +179,35 @@ export class Engine{
                 geometry.rotateX(-Math.PI/2)
                 const mesh=new THREE.Mesh(geometry,this.getMaterial(b.building))
                 mesh.castShadow = true
+                mesh.userData.building=b
+                this.buildingsMesh.push(mesh)
                 this.screen.add(mesh)
-            }else{
-                console.log('building has no first point')
+            }
+            if(b.name){
+                let sumlon:number=0
+                let sumlat:number=0
+                for(let [lon,lat] of b.vertices){
+                    sumlon+=lon
+                    sumlat+=lat
+                }
+                const n=b.vertices.length
+                const c=geoToScene(sumlon/n,sumlat/n,center)
+                const h=getBuildingHeight(b.building)
+                const div=document.createElement('div')
+                div.textContent=b.name
+                div.className='building-label'
+                const label=new CSS2DObject(div)
+                label.position.set(c.x,h+1,-c.z)
+                label.userData={
+                    minDist:500,
+                    maxDist:800
+                }
+                this.screen.add(label)
+                this.labels.push(label)
             }
         }
         const lineMaterial=new LineMaterial({
-             color: 0x000000,
+             color: 0xc0c0c0,
              linewidth: 5
             })
         lineMaterial.resolution.set(this.el.clientWidth, this.el.clientHeight)
@@ -142,9 +221,48 @@ export class Engine{
             geometry.setPositions(position)                     // 吃扁平数组 [x,y,z,...]
             this.screen.add(new Line2(geometry, lineMaterial))
         }
+        const waterMaterial=new THREE.MeshLambertMaterial({
+            color:0x9ec8d8,
+            transparent:true,
+            opacity:0.8,
+            side:THREE.DoubleSide   
+        })
+        for(let w of waters){
+            const shape=new THREE.Shape();
+            const firstPoint=w.vertices[0]
+                if(firstPoint){
+                const fp=geoToScene(firstPoint[0],firstPoint[1],center)
+                shape.moveTo(fp.x,fp.z)
+                    for(let p of w.vertices.slice(1)){
+                        const point=geoToScene(p[0],p[1],center)
+                        shape.lineTo(point.x,point.z)
+                    }
+                const geometry = new THREE.ShapeGeometry(shape)
+                geometry.rotateX(-Math.PI/2)
+                const mesh=new THREE.Mesh(geometry,waterMaterial)
+                mesh.position.y=0.1                // 地面 0 / 道路 0.2 之间
+                mesh.receiveShadow=true
+                this.screen.add(mesh)
+                }
+        }
     }
-
     resetView(){
         this.controls.reset();
+    }
+
+     //返回射线命中的第一个建筑
+    pickBuilding(clientX:number,clientY:number):Building | null{
+        const rect=this.renderer.domElement.getBoundingClientRect()
+        const ndc=new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+        )
+        const raycaster=new THREE.Raycaster()
+        raycaster.setFromCamera(ndc,this.camera)
+        const hits=raycaster.intersectObjects(this.buildingsMesh)
+        return hits.length? hits[0]?.object.userData.building:null
+    }
+    selectBuilding(b:Building|null){
+        console.log('此处执行高亮命令')
     }
 }
