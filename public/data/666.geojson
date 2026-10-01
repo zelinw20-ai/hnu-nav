@@ -8,6 +8,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/216487899",
+        "name":"一田东侧",
         "building": "yes"
       },
       "geometry": {
@@ -139,6 +140,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/216487900",
+        "name":"一田西侧",
         "building": "yes"
       },
       "geometry": {
@@ -1163,8 +1165,8 @@
       "type": "Feature",
       "properties": {
         "@id": "way/334245934",
-        "amenity": "library",
-        "building": "yes"
+        "name":"图书馆",
+        "building": "library"
       },
       "geometry": {
         "type": "Polygon",
@@ -2565,6 +2567,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/496249401",
+        "name":"紫荆办公楼",
         "building": "yes"
       },
       "geometry": {
@@ -3372,6 +3375,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1347563687",
+        "name":"研发楼",
         "building": "university"
       },
       "geometry": {
@@ -4095,6 +4099,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1382580475",
+        "name":"热带多糖资源利用教育部工程研究中心",
         "building": "university"
       },
       "geometry": {
@@ -4130,6 +4135,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1382580476",
+        "name":"热带多糖资源利用教育部工程研究中心",
         "building": "university"
       },
       "geometry": {
@@ -4165,6 +4171,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1382580477",
+        "name":"海南大学路易集团协同创新实验室",
         "building": "university"
       },
       "geometry": {
@@ -4216,6 +4223,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1382580478",
+        "name":"海南大学路易集团协同创新实验室",
         "building": "university"
       },
       "geometry": {
@@ -6381,6 +6389,7 @@
       "properties": {
         "@id": "way/1462018412",
         "building": "yes",
+        "name":"五食堂后步行街",
         "shop": "yes"
       },
       "geometry": {
@@ -6783,6 +6792,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1462324490",
+        "name":"协同创新中心西走廊",
         "building": "university"
       },
       "geometry": {
@@ -6826,6 +6836,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1462324491",
+        "name":"协同创新中心东走廊",
         "building": "university"
       },
       "geometry": {
@@ -6869,6 +6880,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1462324492",
+        "name":"（在建）",
         "building": "university"
       },
       "geometry": {
@@ -6928,6 +6940,7 @@
       "type": "Feature",
       "properties": {
         "@id": "way/1462324494",
+        "name":"（在建）",
         "building": "university"
       },
       "geometry": {
