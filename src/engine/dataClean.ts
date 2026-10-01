@@ -2,6 +2,7 @@ export type Building={
     vertices:[number,number][]
     building:string
     name:string
+    osmId:string
 }
 
 // 临时硬编码：海南大学是多校区大边界，南边 13 公里外混进了另一个校区（33 栋）。
@@ -23,7 +24,7 @@ export async function loadBuildings() :Promise<Building[]>{
         if(result.length>=3){
             const avgLat = result.reduce((sum:number, p:number[]) => sum + (p[1]??0), 0) / result.length
             if(avgLat >= LAT_THRESHOLD){
-                buildings.push({vertices:result,building:f.properties.building??'yes',name:f.properties.name??'666'})
+                buildings.push({vertices:result,building:f.properties.building??'yes',name:f.properties.name??"未命名",osmId:f.properties['@id'].split('/')[1]??' '})
             }
         }
     }
