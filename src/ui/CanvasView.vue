@@ -1,17 +1,19 @@
 <template>
      <button @click="resetView">重置视图</button>
-    <div id="container" @click="onCanvasClick"></div>
+    <div id="container" @pointerdown="onCanvasClick" @pointermove="onPointMove" @pointerleave="onPointLeave"></div>
 </template>
 <script setup lang="ts">
-import { onMounted,onUnmounted } from 'vue';
+import {ref,onMounted,onUnmounted } from 'vue';
 import { Engine } from '../engine/engine.ts';
 import { ResetViewCommand } from '../bridge/ResetViewCommand.ts';
 import { Dispatcher } from '../bridge/Dispatcher.ts';
 import { SelectBuildingCommand } from '@/bridge/commands/SelectBuildingCommand.ts';
 import {getBuilding} from '@/api/buildingsApi.ts';
+import type { Building } from '@/engine/dataClean.ts';
 
 let dispatcher:Dispatcher;
 let engine:Engine;
+const hoverBuilding=ref<Building|null>(null)
 
 onMounted( async()=>{
   engine=new Engine(document.getElementById('container') as HTMLDivElement);
@@ -21,12 +23,25 @@ onMounted( async()=>{
 
 async function onCanvasClick(e:MouseEvent){
   const building=engine.pickBuilding(e.clientX,e.clientY)
+  
   if(!building){
     return
   }
   dispatcher.execute(new SelectBuildingCommand(building))
-  const res=await getBuilding(building?.osmId)
-  console.log(res)
+   const res=await getBuilding(building?.osmId)
+  
+}
+
+function onPointMove(e:PointerEvent){
+  const b=engine.pickBuilding(e.clientX,e.clientY)
+  if(b?.osmId!==hoverBuilding.value?.osmId){
+    hoverBuilding.value=b;
+    (e.target as HTMLElement) .style.cursor=b?'pointer':'default'
+  }
+}
+
+function onPointLeave(){
+  hoverBuilding.value=null
 }
 
 onUnmounted(()=>{
