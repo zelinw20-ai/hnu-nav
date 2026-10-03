@@ -10,9 +10,7 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { CSS2DObject,CSS2DRenderer } from 'three/examples/jsm/Addons.js';
-import { label } from 'three/tsl';
-import { render } from 'vue';
-import { NumberController } from 'three/examples/jsm/libs/lil-gui.module.min.js';
+import { BloomRenderer } from './bloomRenderer';
 
 
 export class Engine{
@@ -29,11 +27,16 @@ export class Engine{
     controls: OrbitControls;//轨道控制器
     dirLight = new THREE.DirectionalLight(0xfff0d8, 1.5)   // 白色，强度 1.5  平型光
     ambLight = new THREE.AmbientLight(0xccd8e8, 0.6)   // 强度 0.6，比平行光弱  环境光
-
+    bloomRenderer:BloomRenderer;
+    
     private disposed:boolean=false;
     private materialMap:Map<string,THREE.MeshLambertMaterial>=new Map()
     private labels:CSS2DObject[]=[]
     private buildingsMesh:THREE.Mesh[]=[]
+    private selectedMesh:THREE.Mesh|undefined=undefined;
+    private fadingMat:THREE.MeshLambertMaterial|null=null//高亮的淡入
+    private fadeTarget=1
+    private fadeSpeed=0.05//步长
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -62,7 +65,9 @@ export class Engine{
         this.camera.position.set(500, 1000, 500);
         this.camera.lookAt(0,0,0);
         
+        
         this.renderer.setSize(this.el.clientWidth, this.el.clientHeight);
+        this.bloomRenderer=new BloomRenderer(this.screen,this.camera,this.renderer);
         this.renderer.shadowMap.enabled = false //开启阴影
         this.labelRenderer.setSize(this.el.clientWidth, this.el.clientHeight);
         this.labelRenderer.domElement.style.position='absolute'
@@ -80,7 +85,7 @@ export class Engine{
         this.controls.zoomToCursor = true
         this.controls.minDistance=20
         this.controls.maxDistance=6000
-        this.controls.addEventListener('change',this.render)
+        //this.controls.addEventListener('change',this.render)
         
 
         this.dirLight.position.set(1500, 3000, 1500)
@@ -93,14 +98,16 @@ export class Engine{
         this.dirLight.shadow.camera.far = 10000
         this.dirLight.shadow.mapSize.set(4096, 4096)    
 
+       
+
         this.screen.add(this.dirLight)
         this.screen.add(this.ambLight)
 
         
         
-        /*this.renderer.setAnimationLoop(()=>{
+        this.renderer.setAnimationLoop(()=>{
             this.controls.update();
-            this.renderer.render(this.screen,this.camera);
+            this.bloomRenderer.render()
             this.labelRenderer.render(this.screen, this.camera)
             for(let label of this.labels){
                 const dist=this.camera.position.distanceTo(label.position)
@@ -112,17 +119,27 @@ export class Engine{
                     label.element.style.opacity=(1-(dist-label.userData.minDist)/(label.userData.maxDist-label.userData.minDist)).toString()
                 }
             }
-               
-        })*/
+            if(this.fadingMat){
+                const diff = this.fadeTarget - this.fadingMat.emissiveIntensity
+          if(Math.abs(diff) < 0.01){
+              this.fadingMat.emissiveIntensity = this.fadeTarget   // 到位，停
+              this.fadingMat = null
+          }else{
+              this.fadingMat.emissiveIntensity += Math.sign(diff) * Math.min(Math.abs(diff), this.fadeSpeed)
+          }
+            }   
+        })
 
         window.addEventListener('resize',this.resizeHandle)
         this.el.appendChild(this.renderer.domElement);
+        
         this.buildingCampus();
-        this.render()
+        console.log("基线",this.renderer.info.memory)    
+        
     }
 
 
-    render = () => {
+   /* render = () => {
             this.renderer.render(this.screen, this.camera)
             this.labelRenderer.render(this.screen, this.camera)
             for (const label of this.labels) {
@@ -138,10 +155,11 @@ export class Engine{
                     }
                 }
             }
-
+*/
 
     dispose(){
         this.disposed=true;
+        this.bloomRenderer.dispose()
         this.renderer.setAnimationLoop(null)
         window.removeEventListener('resize',this.resizeHandle)
         this.controls.dispose()
@@ -155,6 +173,7 @@ export class Engine{
             }
         })
         this.renderer.forceContextLoss()
+        console.log("释放后",this.renderer.info.memory)
     }
 
     async buildingCampus(){
@@ -200,7 +219,7 @@ export class Engine{
                 label.position.set(c.x,h+1,-c.z)
                 label.userData={
                     minDist:500,
-                    maxDist:800
+                    maxDist:900
                 }
                 this.screen.add(label)
                 this.labels.push(label)
@@ -245,6 +264,7 @@ export class Engine{
                 this.screen.add(mesh)
                 }
         }
+       // this.render()
     }
     resetView(){
         this.controls.reset();
@@ -262,7 +282,26 @@ export class Engine{
         const hits=raycaster.intersectObjects(this.buildingsMesh)
         return hits.length? hits[0]?.object.userData.building:null
     }
+    //高亮
     selectBuilding(b:Building|null){
-        console.log('此处执行高亮命令')
+        if(this.selectedMesh){
+            const originMaterial=this.getMaterial(this.selectedMesh.userData.building.building)
+            this.selectedMesh.material=originMaterial
+            this.selectedMesh=undefined
+        }
+        if(!b)return
+        const curMesh=this.buildingsMesh.find(m=>m.userData.building===b)
+        if(curMesh){
+            this.bloomRenderer.selectObject3d(curMesh)
+            this.selectedMesh=curMesh;
+            const material=curMesh.material as THREE.MeshLambertMaterial
+            const highLight=material.clone();
+            highLight.emissive=new THREE.Color(0xff8800)
+            highLight.emissiveIntensity=0
+            this.selectedMesh.material=highLight
+            this.fadingMat=highLight
+            this.fadeTarget=1
+        }
+       // this.render()
     }
 }
