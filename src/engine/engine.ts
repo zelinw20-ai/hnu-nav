@@ -134,6 +134,7 @@ export class Engine{
         this.el.appendChild(this.renderer.domElement);
         
         this.buildingCampus();
+        console.log("基线",this.renderer.info.memory)    
         
     }
 
@@ -158,6 +159,7 @@ export class Engine{
 
     dispose(){
         this.disposed=true;
+        this.bloomRenderer.dispose()
         this.renderer.setAnimationLoop(null)
         window.removeEventListener('resize',this.resizeHandle)
         this.controls.dispose()
@@ -171,6 +173,7 @@ export class Engine{
             }
         })
         this.renderer.forceContextLoss()
+        console.log("释放后",this.renderer.info.memory)
     }
 
     async buildingCampus(){

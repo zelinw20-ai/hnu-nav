@@ -14,6 +14,7 @@ export class BloomRenderer{
     bloomComposer:EffectComposer
     finalComposer:EffectComposer
     originObj:THREE.Object3D|null=null
+    bloomPass:UnrealBloomPass|null=null
 
     constructor(screen:THREE.Scene,camera:THREE.PerspectiveCamera,renderer:THREE.WebGLRenderer){
         this.screen=screen
@@ -23,11 +24,11 @@ export class BloomRenderer{
         this.bloomComposer.renderToScreen=false
         this.bloomComposer.addPass(new RenderPass(this.screen,this.camera))
         const size=this.renderer.getSize(new THREE.Vector2())
-        const bloomPass=new UnrealBloomPass(new THREE.Vector2(size.width,size.height),
+        this.bloomPass=new UnrealBloomPass(new THREE.Vector2(size.width,size.height),
         1.2,
         0.4,
         0.2)
-        this.bloomComposer.addPass(bloomPass)
+        this.bloomComposer.addPass(this.bloomPass)
         this.finalComposer=new EffectComposer(this.renderer)
         this.finalComposer.renderToScreen=true
         this.finalComposer.addPass(new RenderPass(this.screen,this.camera))
@@ -76,5 +77,14 @@ export class BloomRenderer{
         if(obj){
             obj.layers.enable(this.BLOOM_LAYER)
         }
+    }
+
+    dispose(){
+        this.bloomComposer.dispose()
+        this.finalComposer.dispose()
+        if(this.bloomPass){
+            this.bloomPass.dispose()
+        }
+        
     }
 }

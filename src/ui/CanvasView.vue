@@ -1,6 +1,10 @@
 <template>
      <button @click="resetView">重置视图</button>
     <div id="container" @pointerdown="onCanvasClick" @pointermove="onPointMove" @pointerleave="onPointLeave"></div>
+    <BuildingDetailDialog v-model="dialogVisible"
+     v-model:isObjectConfig="isObjectConfig"
+     :buildingDetail="buildingDetail"
+     ></BuildingDetailDialog>
 </template>
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted } from 'vue';
@@ -10,10 +14,16 @@ import { Dispatcher } from '../bridge/Dispatcher.ts';
 import { SelectBuildingCommand } from '@/bridge/commands/SelectBuildingCommand.ts';
 import {getBuilding} from '@/api/buildingsApi.ts';
 import type { Building } from '@/engine/dataClean.ts';
+import BuildingDetailDialog from './BuildingDetailDialog.vue'
+import type { BuildingDetail } from '@/api/Type.ts'
+import { ElMessage } from 'element-plus'
 
+let dialogVisible=ref(false)
 let dispatcher:Dispatcher;
 let engine:Engine;
 const hoverBuilding=ref<Building|null>(null)
+const isObjectConfig=ref(false)
+const buildingDetail=ref<BuildingDetail|null>(null)
 
 onMounted( async()=>{
   engine=new Engine(document.getElementById('container') as HTMLDivElement);
@@ -28,8 +38,15 @@ async function onCanvasClick(e:MouseEvent){
     return
   }
   dispatcher.execute(new SelectBuildingCommand(building))
-   const res=await getBuilding(building?.osmId)
-  
+  try{
+    const res=await getBuilding(building?.osmId)
+   dialogVisible.value=true
+   isObjectConfig.value=true
+   buildingDetail.value=res
+  }
+  catch(err:any){
+    ElMessage.error(err.message);
+  }
 }
 
 function onPointMove(e:PointerEvent){
