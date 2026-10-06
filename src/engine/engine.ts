@@ -11,6 +11,9 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { CSS2DObject,CSS2DRenderer } from 'three/examples/jsm/Addons.js';
 import { BloomRenderer } from './bloomRenderer';
+import { loadTrees } from './treeData';
+import type { Tree } from './treeData';
+
 
 
 export class Engine{
@@ -180,6 +183,7 @@ export class Engine{
         const buildings= await loadBuildings();
         const roads=await loadRoads();
         const waters=await loadWater();
+        const trees:Tree[]=await loadTrees();
         if(this.disposed){
             return
         }
@@ -264,6 +268,36 @@ export class Engine{
                 this.screen.add(mesh)
                 }
         }
+        const trunkGeo = new THREE.CylinderGeometry(0.6, 0.8, 4, 12)   // 树干
+        const crownGeo = new THREE.ConeGeometry(3.2, 4, 8)            // 树冠
+        const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4c2a })
+        const crownMat = new THREE.MeshLambertMaterial({ color: 0x2e7d32 })
+        const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,trees.length)
+        const crowns=new THREE.InstancedMesh(crownGeo,crownMat,trees.length)
+        const m=new THREE.Matrix4()
+        trees.forEach((t,i)=>{
+            const p=geoToScene(t.lon,t.lat,center)
+            const rot=(t.treeTypeId*137.5)%360
+            const scale=0.85+ ((t.treeTypeId * 7) % 10) / 30
+            const e = new THREE.Euler(0, rot * Math.PI / 180, 0)
+            const q = new THREE.Quaternion().setFromEuler(e)
+            m.compose(
+                new THREE.Vector3(p.x,1,-p.z),
+                q,
+                new THREE.Vector3(scale,scale,scale)
+            )
+            trunks.setMatrixAt(i,m)
+            m.compose(
+                new THREE.Vector3(p.x,4,-p.z),
+                q,
+                new THREE.Vector3(scale,scale,scale)
+            )
+            crowns.setMatrixAt(i,m)
+        })
+        trunks.instanceMatrix.needsUpdate=true
+        crowns.instanceMatrix.needsUpdate=true
+        this.screen.add(trunks)
+        this.screen.add(crowns)
        // this.render()
     }
     resetView(){
