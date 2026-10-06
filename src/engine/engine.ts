@@ -401,4 +401,8 @@ export class Engine{
             duration:1.2
         }
     }
+
+    findBuildingByOsmId(osmId:string):Building | null{
+        return this.buildingsMesh.find(m=>m.userData.building.osmId===osmId)?.userData.building
+    }
 }
