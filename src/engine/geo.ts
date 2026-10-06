@@ -13,6 +13,7 @@ import type {Building} from './dataClean'
             latMin=Math.min(latMin,p[1])
             latMax=Math.max(latMax,p[1])
         }
+        
     }
     const center={lon:(lonMin+lonMax)/2,lat:(latMin+latMax)/2}
     return center
