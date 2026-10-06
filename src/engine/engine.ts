@@ -166,25 +166,6 @@ export class Engine{
         
     }
 
-
-   /* render = () => {
-            this.renderer.render(this.screen, this.camera)
-            this.labelRenderer.render(this.screen, this.camera)
-            for (const label of this.labels) {
-                const dist = this.camera.position.distanceTo(label.position)
-                if (dist < label.userData.minDist) {
-                    label.element.style.opacity = '1'
-                    } else if (dist > label.userData.maxDist) {
-                    label.element.style.opacity = '0'
-                    } else {
-                    label.element.style.opacity =
-                        (1 - (dist - label.userData.minDist) /
-                        (label.userData.maxDist - label.userData.minDist)).toString()
-                    }
-                }
-            }
-*/
-
     dispose(){
         this.disposed=true;
         this.bloomRenderer.dispose()
@@ -342,7 +323,7 @@ export class Engine{
         return hits.length? hits[0]?.object.userData.building:null
     }
     //高亮
-    selectBuilding(b:Building|null){
+    highlightBuilding(b:Building|null){
         if(this.selectedMesh){
             const originMaterial=this.getMaterial(this.selectedMesh.userData.building.building)
             this.selectedMesh.material=originMaterial
@@ -367,42 +348,26 @@ export class Engine{
     easeInOutCubic(x: number) {
         return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
     }
-    async flyToBuilding(b:Building|null){
-        if(!b)return
-        let sumlon=0
-        let sumlat=0
-        for(const p of b.vertices){
-            sumlon+=p[0]
-            sumlat+=p[1]
-        }
-        sumlon/=b.vertices.length
-        sumlat/=b.vertices.length
-        const dir=new THREE.Vector3(
-            this.camera.position.x-this.controls.target.x,
-            0,
-            this.camera.position.z-this.controls.target.z
-        ).normalize()
-        const horiz = Math.hypot(this.camera.position.x - this.controls.target.x,
-                         this.camera.position.z - this.controls.target.z)
-        const tilt = Math.atan2(this.camera.position.y - this.controls.target.y, horiz)
-        const c=geoToScene(sumlon,sumlat,getCenter(await loadBuildings()))
-        const P=new THREE.Vector3(c.x,getBuildingHeight(b.building)/2,-c.z)
-        const D=250
+
+    findBuildingByOsmId(osmId:string):Building | null{
+        return this.buildingsMesh.find(m=>m.userData.building.osmId===osmId)?.userData.building
+    }
+
+
+    flyTo(pos:THREE.Vector3,target:THREE.Vector3){
         this.flyState={
             startPos:this.camera.position.clone(),
-            endPos:new THREE.Vector3(
-                P.x+dir.x*D*Math.cos(tilt),
-                P.y+D*Math.sin(tilt),
-                P.z+dir.z*D*Math.cos(tilt)
-            ),
+            endPos:pos.clone(),
             startTarget:this.controls.target.clone(),
-            endTarget:P.clone(),
+            endTarget:target.clone(),
             t:0,
             duration:1.2
         }
     }
 
-    findBuildingByOsmId(osmId:string):Building | null{
-        return this.buildingsMesh.find(m=>m.userData.building.osmId===osmId)?.userData.building
+    getViewState() { 
+        return { cameraPos: this.camera.position, target: this.controls.target } 
     }
+
+    getCampusCenter() { return this.allBuildingsCenter }
 }
