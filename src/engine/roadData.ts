@@ -1,7 +1,5 @@
-export type Road={
-    vertices:[number,number][]
-    highway:string
-}
+import type { Road } from "./Type"
+
 
 export async function loadRoads():Promise<Road[]>{
     const res=await fetch('/data/road.geojson')

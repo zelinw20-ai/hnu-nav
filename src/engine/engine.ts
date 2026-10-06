@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadBuildings } from './dataClean';
-import type {Building} from './dataClean';
+import type {Building} from './Type';
 import { getCenter,geoToScene } from './geo';
 import {getBuildingColor,getBuildingHeight} from './buildingStyle'
 import { loadRoads } from './roadData'
@@ -12,7 +12,10 @@ import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { CSS2DObject,CSS2DRenderer } from 'three/examples/jsm/Addons.js';
 import { BloomRenderer } from './bloomRenderer';
 import { loadTrees } from './treeData';
-import type { Tree } from './treeData';
+import type { Tree } from './Type';
+import type { FlyState } from '../engine/Type';
+import { Timer } from 'three';
+import type { Center } from '../engine/Type';
 
 
 
@@ -25,7 +28,7 @@ export class Engine{
     
     ground = new THREE.Mesh(
     new THREE.PlaneGeometry(4000, 4000),        // 4000×4000，盖住校园（±2000 范围）
-    new THREE.MeshLambertMaterial({ color: 0xd8d8c8 })  // 浅土色
+    new THREE.MeshLambertMaterial({ color:0xd8d8c8 })  // 浅土色
   )//地面
     controls: OrbitControls;//轨道控制器
     dirLight = new THREE.DirectionalLight(0xfff0d8, 1.5)   // 白色，强度 1.5  平型光
@@ -40,6 +43,10 @@ export class Engine{
     private fadingMat:THREE.MeshLambertMaterial|null=null//高亮的淡入
     private fadeTarget=1
     private fadeSpeed=0.05//步长
+    private flyState:FlyState|null=null//飞状态
+    private timer:Timer=new Timer();//定时器
+    private isFly:boolean=false
+    private allBuildingsCenter:Center={lon:0,lat:0}
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -61,8 +68,8 @@ export class Engine{
 
         this.el=el;
 
-        this.screen.background = new THREE.Color(0xdfe8f0)   // 替换现在的 0xffffff
-        this.screen.fog = new THREE.Fog(0xdfe8f0, 3000, 7000)
+        this.screen.background = new THREE.Color(0xffffff)   // 替换现在的 0xffffff
+        this.screen.fog = new THREE.Fog(0xffffff, 3000, 7000)
 
         this.camera=new THREE.PerspectiveCamera(45 , this.el.clientWidth / this.el.clientHeight, 1 , 6000);
         this.camera.position.set(500, 1000, 500);
@@ -109,7 +116,13 @@ export class Engine{
         
         
         this.renderer.setAnimationLoop(()=>{
+            this.timer.update()
             this.controls.update();
+            if(this.isFly){
+                this.controls.enabled=false
+            }else{
+                this.controls.enabled=true
+            }
             this.bloomRenderer.render()
             this.labelRenderer.render(this.screen, this.camera)
             for(let label of this.labels){
@@ -131,6 +144,18 @@ export class Engine{
               this.fadingMat.emissiveIntensity += Math.sign(diff) * Math.min(Math.abs(diff), this.fadeSpeed)
           }
             }   
+            if(this.flyState){
+                this.isFly=true
+                const delta=this.timer.getDelta()
+                this.flyState.t+=delta/this.flyState.duration
+                const k=this.easeInOutCubic(Math.min(Math.max(this.flyState.t, 0), 1))
+                this.camera.position.lerpVectors(this.flyState.startPos,this.flyState.endPos,k)
+                this.controls.target.lerpVectors(this.flyState.startTarget,this.flyState.endTarget,k)
+                if(this.flyState.t>=1){
+                    this.flyState=null
+                    this.isFly=false
+                }
+            }
         })
 
         window.addEventListener('resize',this.resizeHandle)
@@ -187,15 +212,15 @@ export class Engine{
         if(this.disposed){
             return
         }
-        const center=getCenter(buildings);
+        this.allBuildingsCenter=getCenter(buildings);
         for(let b of buildings){
             const shape=new THREE.Shape();
             const firstPoint=b.vertices[0]
             if(firstPoint){
-                const first=geoToScene(firstPoint[0],firstPoint[1],center)
+                const first=geoToScene(firstPoint[0],firstPoint[1],this.allBuildingsCenter)
                 shape.moveTo(first.x,first.z)
                 for(let p of b.vertices.slice(1)){
-                    const point=geoToScene(p[0],p[1],center)
+                    const point=geoToScene(p[0],p[1],this.allBuildingsCenter)
                     shape.lineTo(point.x,point.z)
                 }
                 const geometry=new THREE.ExtrudeGeometry(shape,{depth:getBuildingHeight(b.building)})
@@ -214,7 +239,7 @@ export class Engine{
                     sumlat+=lat
                 }
                 const n=b.vertices.length
-                const c=geoToScene(sumlon/n,sumlat/n,center)
+                const c=geoToScene(sumlon/n,sumlat/n,this.allBuildingsCenter)
                 const h=getBuildingHeight(b.building)
                 const div=document.createElement('div')
                 div.textContent=b.name
@@ -223,7 +248,7 @@ export class Engine{
                 label.position.set(c.x,h+1,-c.z)
                 label.userData={
                     minDist:500,
-                    maxDist:900
+                    maxDist:1200
                 }
                 this.screen.add(label)
                 this.labels.push(label)
@@ -237,7 +262,7 @@ export class Engine{
         for(let r of roads){
             const position:number[]=[]
             for(let v of r.vertices){
-                const p=geoToScene(v[0],v[1],center)
+                const p=geoToScene(v[0],v[1],this.allBuildingsCenter)
                 position.push(p.x,0.2,-p.z)
             }
             const geometry = new LineGeometry()
@@ -254,10 +279,10 @@ export class Engine{
             const shape=new THREE.Shape();
             const firstPoint=w.vertices[0]
                 if(firstPoint){
-                const fp=geoToScene(firstPoint[0],firstPoint[1],center)
+                const fp=geoToScene(firstPoint[0],firstPoint[1],this.allBuildingsCenter)
                 shape.moveTo(fp.x,fp.z)
                     for(let p of w.vertices.slice(1)){
-                        const point=geoToScene(p[0],p[1],center)
+                        const point=geoToScene(p[0],p[1],this.allBuildingsCenter)
                         shape.lineTo(point.x,point.z)
                     }
                 const geometry = new THREE.ShapeGeometry(shape)
@@ -276,7 +301,7 @@ export class Engine{
         const crowns=new THREE.InstancedMesh(crownGeo,crownMat,trees.length)
         const m=new THREE.Matrix4()
         trees.forEach((t,i)=>{
-            const p=geoToScene(t.lon,t.lat,center)
+            const p=geoToScene(t.lon,t.lat,this.allBuildingsCenter)
             const rot=(t.treeTypeId*137.5)%360
             const scale=0.85+ ((t.treeTypeId * 7) % 10) / 30
             const e = new THREE.Euler(0, rot * Math.PI / 180, 0)
@@ -337,5 +362,43 @@ export class Engine{
             this.fadeTarget=1
         }
        // this.render()
+    }
+    //缓动函数
+    easeInOutCubic(x: number) {
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+    }
+    async flyToBuilding(b:Building|null){
+        if(!b)return
+        let sumlon=0
+        let sumlat=0
+        for(const p of b.vertices){
+            sumlon+=p[0]
+            sumlat+=p[1]
+        }
+        sumlon/=b.vertices.length
+        sumlat/=b.vertices.length
+        const dir=new THREE.Vector3(
+            this.camera.position.x-this.controls.target.x,
+            0,
+            this.camera.position.z-this.controls.target.z
+        ).normalize()
+        const horiz = Math.hypot(this.camera.position.x - this.controls.target.x,
+                         this.camera.position.z - this.controls.target.z)
+        const tilt = Math.atan2(this.camera.position.y - this.controls.target.y, horiz)
+        const c=geoToScene(sumlon,sumlat,getCenter(await loadBuildings()))
+        const P=new THREE.Vector3(c.x,getBuildingHeight(b.building)/2,-c.z)
+        const D=250
+        this.flyState={
+            startPos:this.camera.position.clone(),
+            endPos:new THREE.Vector3(
+                P.x+dir.x*D*Math.cos(tilt),
+                P.y+D*Math.sin(tilt),
+                P.z+dir.z*D*Math.cos(tilt)
+            ),
+            startTarget:this.controls.target.clone(),
+            endTarget:P.clone(),
+            t:0,
+            duration:1.2
+        }
     }
 }

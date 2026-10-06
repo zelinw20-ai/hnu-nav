@@ -21,7 +21,7 @@
 <script setup lang="ts">
 import { ref,computed } from 'vue'
 import type { DialogTransition } from 'element-plus';
-import type{BuildingDetail} from '@/api/Type.ts'
+import type{BuildingDetail} from '@/api/apiType'
 const props=defineProps<{
     buildingDetail:BuildingDetail|null
 }>()

@@ -1,9 +1,4 @@
-
-export type Tree={
-    lon:number,
-    lat:number,
-    treeTypeId:number
-}
+import type { Tree } from './Type';
 
 export const DENSITY=5
 

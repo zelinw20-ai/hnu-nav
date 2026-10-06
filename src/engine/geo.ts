@@ -1,5 +1,5 @@
  const METERS_PER_DEG_LAT = 111320
-import type {Building} from './dataClean'
+import type {Building} from './Type'
 
  export function getCenter(buildings:Building[]){
     let lonMin=Number.MAX_VALUE
