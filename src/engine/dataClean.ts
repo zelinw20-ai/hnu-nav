@@ -1,9 +1,6 @@
-export type Building={
-    vertices:[number,number][]
-    building:string
-    name:string
-    osmId:string
-}
+import type { Building } from './Type';
+
+
 
 // 临时硬编码：海南大学是多校区大边界，南边 13 公里外混进了另一个校区（33 栋）。
 // 按纬度丢掉。TODO：拿到海甸校区独立边界后删掉这行，改用 area 查询。

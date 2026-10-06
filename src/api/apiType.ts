@@ -1,5 +1,4 @@
 
-
 export type BuildingDetail={
     id:number
     osmId:string

@@ -15,7 +15,7 @@ import { SelectBuildingCommand } from '@/bridge/commands/SelectBuildingCommand.t
 import {getBuilding} from '@/api/buildingsApi.ts';
 import type { Building } from '@/engine/dataClean.ts';
 import BuildingDetailDialog from './BuildingDetailDialog.vue'
-import type { BuildingDetail } from '@/api/Type.ts'
+import type { BuildingDetail } from '@/api/apiType.ts'
 import { ElMessage } from 'element-plus'
 
 let dialogVisible=ref(false)
