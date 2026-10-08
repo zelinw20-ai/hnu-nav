@@ -307,7 +307,7 @@ export class Engine{
        // this.render()
     }
     resetView(){
-        this.controls.reset();
+        this.flyTo(this.controls.position0,this.controls.target0);
     }
 
      //返回射线命中的第一个建筑

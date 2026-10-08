@@ -16,6 +16,12 @@
     <div class="glass-content">
       <p class="glass-desc">{{ buildingDetail?.description || '该建筑暂无简介，待后续补充。' }}</p>
     </div>
+    <template #footer>
+      <div class="glass-footer">
+        <el-button v-if="isStart" type="primary" @click="setStart">设置为起点</el-button>
+        <el-button v-else type="primary" @click="setEnd">设置为终点</el-button>
+      </div>
+    </template>
     </el-dialog>
 </template>
 <script setup lang="ts">
@@ -27,6 +33,9 @@ const props=defineProps<{
 }>()
 const isObjectConfig = defineModel<boolean>('isObjectConfig',{default:false})
 const visible=defineModel<boolean>({default:false})
+const isStart=ref(true)
+const emit=defineEmits(['reset'])
+
 const transitionConfig = computed<DialogTransition | undefined>(() => {
   if (isObjectConfig.value) {
     return {
@@ -37,6 +46,18 @@ const transitionConfig = computed<DialogTransition | undefined>(() => {
     }
   }
 })
+
+function setStart(){
+  isStart.value=false
+  visible.value=false
+  emit('reset')
+}
+
+function setEnd(){
+  isStart.value=true
+  visible.value=false
+}
+
 
 
 </script>

@@ -13,7 +13,7 @@ export function getBuildingCenter(building:Building, campusCenter:{lon:number,la
     }
     sumlat/=building.vertices.length
     sumlon/=building.vertices.length
-    const geo=geoToScene(sumlat,sumlon,campusCenter)
+    const geo=geoToScene(sumlon,sumlat,campusCenter)
     return new THREE.Vector3(geo.x,getBuildingHeight(building.building)/2,-geo.z)
 }
 

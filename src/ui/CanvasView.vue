@@ -7,6 +7,7 @@
     <BuildingDetailDialog v-model="dialogVisible"
      v-model:isObjectConfig="isObjectConfig"
      :buildingDetail="buildingDetail"
+     @reset="resetView"
      ></BuildingDetailDialog>
 </template>
 <script setup lang="ts">
@@ -38,7 +39,6 @@ onMounted( async()=>{
 
 async function onCanvasClick(e:MouseEvent){
   const building=engine.pickBuilding(e.clientX,e.clientY)
-  
   if(!building){
     return
   }

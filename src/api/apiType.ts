@@ -5,3 +5,8 @@ export type BuildingDetail={
     name:string
     description:string
 }
+
+export type BuildingLonLatCenter=[
+    averageLon:number,
+    averageLat:number
+]
