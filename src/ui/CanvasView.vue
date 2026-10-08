@@ -7,11 +7,13 @@
     <BuildingDetailDialog v-model="dialogVisible"
      v-model:isObjectConfig="isObjectConfig"
      :buildingDetail="buildingDetail"
-     @reset="resetView"
+     @setStart="setStart"
+     @setEnd="setEnd"
+     @reset="reset"
      ></BuildingDetailDialog>
 </template>
 <script setup lang="ts">
-import {ref,onMounted,onUnmounted} from 'vue';
+import {ref,onMounted,onUnmounted, reactive} from 'vue';
 import { Engine } from '../engine/engine.ts';
 import { ResetViewCommand } from '../bridge/ResetViewCommand.ts';
 import { Dispatcher } from '../bridge/Dispatcher.ts';
@@ -22,6 +24,12 @@ import BuildingDetailDialog from './BuildingDetailDialog.vue'
 import type { BuildingDetail } from '@/api/apiType.ts'
 import { ElMessage } from 'element-plus'
 import SearchBar from './SearchBar.vue'
+import { MarkStartCommand} from '@/bridge/commands/MarkStartCommand.ts'
+import { MarkEndCommand} from '@/bridge/commands/MarkEndCommand.ts'
+import { ClearNavigationCommand} from '@/bridge/commands/ClearNavigationCommand.ts'
+import { getBuildingCenterLonLat } from '@/bridge/domain.ts';
+import { findPath } from '@/api/routeApi.ts';
+import type { BuildingLonLatCenter } from '@/api/apiType.ts';
 
 let dialogVisible=ref(false)
 let dispatcher:Dispatcher;
@@ -30,6 +38,16 @@ let engine:Engine;
 const hoverBuilding=ref<Building|null>(null)
 const isObjectConfig=ref(false)
 const buildingDetail=ref<BuildingDetail|null>(null)
+const startBuilding=ref<Building|null>(null)
+const endBuilding=ref<Building|null>(null)
+const currentBuilding=ref<Building|null>(null)
+const startToEnd=reactive<{
+  start:number[],
+  end:number[]
+}>({
+  start:[],
+  end:[]
+})
 
 onMounted( async()=>{
   engine=new Engine(document.getElementById('container') as HTMLDivElement);
@@ -42,6 +60,7 @@ async function onCanvasClick(e:MouseEvent){
   if(!building){
     return
   }
+  currentBuilding.value=building
   dispatcher.execute(new SelectBuildingCommand(building))
   try{
     const res=await getBuilding(building?.osmId)
@@ -71,6 +90,7 @@ async function onSelectBuilding(osmId:string){
   if(!building){
     return
   }
+  currentBuilding.value=building
   try{
     dispatcher.execute(new SelectBuildingCommand(building))
     const res=await getBuilding(osmId)
@@ -82,6 +102,46 @@ async function onSelectBuilding(osmId:string){
     ElMessage.error(err.message);
   }
 }
+
+function setStart(){
+  if(!currentBuilding.value){
+    return
+  }
+  startBuilding.value=currentBuilding.value
+  dispatcher.execute(new MarkStartCommand(currentBuilding.value))
+  resetView()
+}
+
+async function setEnd(){
+  if(!currentBuilding.value){
+    ElMessage.error('请先选择建筑')
+    return
+  }
+  if(currentBuilding.value==startBuilding.value){
+    ElMessage.error('起点不能与终点相同')
+    return
+  }
+  
+  endBuilding.value=currentBuilding.value
+  dispatcher.execute(new MarkEndCommand(currentBuilding.value))
+  startToEnd.start=getBuildingCenterLonLat(startBuilding.value as Building)
+  startToEnd.end=getBuildingCenterLonLat(endBuilding.value as Building)
+  const res=await findPath(startToEnd.start as number[],startToEnd.end as number[])
+  console.log(res)
+  resetView()
+}
+
+function reset(){
+  dispatcher.execute(new ClearNavigationCommand(startBuilding.value,endBuilding.value))
+  startBuilding.value=null
+  endBuilding.value=null
+  currentBuilding.value=null
+  startToEnd.start=[]
+  startToEnd.end=[]
+  resetView()
+}
+
+
 
 onUnmounted(()=>{
   console.log('dispose');

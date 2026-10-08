@@ -39,4 +39,20 @@ export function getFlightEndpoint(center:THREE.Vector3, cameraPos:THREE.Vector3,
         ),
         target:P.clone()
     }
+
+    
 }
+export function getBuildingCenterLonLat(targetBuilding:Building):[number,number]{
+    let sumlon=0
+    let sumlat=0
+    for(const [lon,lat] of targetBuilding.vertices){
+        sumlon+=lon
+        sumlat+=lat
+    }
+    sumlat/=targetBuilding.vertices.length
+    sumlon/=targetBuilding.vertices.length
+    return [sumlon,sumlat]
+}
+
+export const START_COLOR=new THREE.Color(0x4caf50)
+export const END_COLOR=new THREE.Color(0xf44336)

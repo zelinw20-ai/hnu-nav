@@ -370,4 +370,23 @@ export class Engine{
     }
 
     getCampusCenter() { return this.allBuildingsCenter }
+
+    tintBuilding(b:Building,color:THREE.Color){
+        const curMesh=this.buildingsMesh.find(m=>m.userData.building.osmId===b.osmId)
+        if(!curMesh)return
+        const material=(curMesh.material as THREE.MeshLambertMaterial).clone()
+        material.emissive=color
+        material.emissiveIntensity=0.5
+        curMesh.material=material
+    }
+
+    untintBuilding(b:Building|null){
+        if(!b)return
+        const curMesh=this.buildingsMesh.find(m=>m.userData.building.osmId===b.osmId)
+        if(!curMesh)return
+        const material=curMesh.material as THREE.MeshLambertMaterial
+        const originMaterial=this.getMaterial(b.building)
+        curMesh.material=originMaterial
+        material.emissiveIntensity=0
+    }
 }

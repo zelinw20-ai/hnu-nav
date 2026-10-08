@@ -18,8 +18,9 @@
     </div>
     <template #footer>
       <div class="glass-footer">
-        <el-button v-if="isStart" type="primary" @click="setStart">设置为起点</el-button>
-        <el-button v-else type="primary" @click="setEnd">设置为终点</el-button>
+        <el-button v-if="!isSetStart" type="primary" @click="setStart">设置为起点</el-button>
+        <el-button v-if="!isSetEnd" type="primary" @click="setEnd">设置为终点</el-button>
+        <el-button v-if="isSetEnd&&isSetStart" type="primary" @click="reset">重置</el-button>
       </div>
     </template>
     </el-dialog>
@@ -33,8 +34,9 @@ const props=defineProps<{
 }>()
 const isObjectConfig = defineModel<boolean>('isObjectConfig',{default:false})
 const visible=defineModel<boolean>({default:false})
-const isStart=ref(true)
-const emit=defineEmits(['reset'])
+const isSetStart=ref(false)
+const isSetEnd=ref(false)
+const emit=defineEmits(['setStart','setEnd','reset'])
 
 const transitionConfig = computed<DialogTransition | undefined>(() => {
   if (isObjectConfig.value) {
@@ -48,15 +50,26 @@ const transitionConfig = computed<DialogTransition | undefined>(() => {
 })
 
 function setStart(){
-  isStart.value=false
+  isSetStart.value=true
+  visible.value=false
+  emit('setStart')
+}
+
+function setEnd(){
+  isSetEnd.value=true
+  visible.value=false
+  emit('setEnd')
+}
+
+function reset(){
+  isSetStart.value=false
+  isSetEnd.value=false
   visible.value=false
   emit('reset')
 }
 
-function setEnd(){
-  isStart.value=true
-  visible.value=false
-}
+
+
 
 
 
