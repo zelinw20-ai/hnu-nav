@@ -18,9 +18,9 @@
     </div>
     <template #footer>
       <div class="glass-footer">
-        <el-button v-if="!isSetStart" type="primary" @click="setStart">设置为起点</el-button>
-        <el-button v-if="!isSetEnd" type="primary" @click="setEnd">设置为终点</el-button>
-        <el-button v-if="isSetEnd&&isSetStart" type="primary" @click="reset">重置</el-button>
+        <el-button v-if=" !props.isSetStart " type="primary" @click="setStart">设置为起点</el-button>
+        <el-button v-if=" !props.isSetEnd&&props.isSetStart" type="primary" @click="setEnd">设置为终点</el-button>
+        <el-button v-if="!props.isReset" type="primary" @click="reset">重置</el-button>
       </div>
     </template>
     </el-dialog>
@@ -31,11 +31,12 @@ import type { DialogTransition } from 'element-plus';
 import type{BuildingDetail} from '@/api/apiType'
 const props=defineProps<{
     buildingDetail:BuildingDetail|null
+    isSetStart:boolean
+    isSetEnd:boolean
+    isReset:boolean
 }>()
 const isObjectConfig = defineModel<boolean>('isObjectConfig',{default:false})
 const visible=defineModel<boolean>({default:false})
-const isSetStart=ref(false)
-const isSetEnd=ref(false)
 const emit=defineEmits(['setStart','setEnd','reset'])
 
 const transitionConfig = computed<DialogTransition | undefined>(() => {
@@ -48,22 +49,17 @@ const transitionConfig = computed<DialogTransition | undefined>(() => {
     }
   }
 })
-
 function setStart(){
-  isSetStart.value=true
   visible.value=false
   emit('setStart')
 }
 
 function setEnd(){
-  isSetEnd.value=true
   visible.value=false
   emit('setEnd')
 }
 
 function reset(){
-  isSetStart.value=false
-  isSetEnd.value=false
   visible.value=false
   emit('reset')
 }
