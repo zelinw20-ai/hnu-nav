@@ -47,7 +47,7 @@ export class Engine{
     private timer:Timer=new Timer();//定时器
     private isFly:boolean=false
     private allBuildingsCenter:Center={lon:0,lat:0}
-    private pathLine:Line2=new Line2()
+    private pathLine:Line2|null=null
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -119,6 +119,7 @@ export class Engine{
         this.renderer.setAnimationLoop(()=>{
             this.timer.update()
             this.controls.update();
+            const delta=this.timer.getDelta()
             if(this.isFly){
                 this.controls.enabled=false
             }else{
@@ -147,7 +148,6 @@ export class Engine{
             }   
             if(this.flyState){
                 this.isFly=true
-                const delta=this.timer.getDelta()
                 this.flyState.t+=delta/this.flyState.duration
                 const k=this.easeInOutCubic(Math.min(Math.max(this.flyState.t, 0), 1))
                 this.camera.position.lerpVectors(this.flyState.startPos,this.flyState.endPos,k)
@@ -413,6 +413,7 @@ export class Engine{
             this.screen.remove(this.pathLine)
             this.pathLine.geometry.dispose()
             this.pathLine.material.dispose()
+            this.pathLine=null
         }
     }
 }

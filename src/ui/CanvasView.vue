@@ -1,12 +1,16 @@
 <template>
      <button @click="resetView">重置视图</button>
      <div class="canvas-wrapper">
-      <SearchBar class="search-bar" @select="onSelectBuilding"></SearchBar>
+      <SearchBar class="search-bar" @select="onSelectBuilding"></SearchBar> 
+      <NavigationBar class="nav-bar" :startName="startBuilding?.name||'起点'" :endName="endBuilding?.name||'终点'" @reset="reset"></NavigationBar>
       <div id="container" @pointerdown="onCanvasClick" @pointermove="onPointMove" @pointerleave="onPointLeave"></div>
       </div>
     <BuildingDetailDialog v-model="dialogVisible"
      v-model:isObjectConfig="isObjectConfig"
      :buildingDetail="buildingDetail"
+     :isSetStart="isSetStart"
+     :isSetEnd="isSetEnd"
+     :isReset="isReset"
      @setStart="setStart"
      @setEnd="setEnd"
      @reset="reset"
@@ -30,11 +34,16 @@ import { ClearNavigationCommand} from '@/bridge/commands/ClearNavigationCommand.
 import { getBuildingCenterLonLat } from '@/bridge/domain.ts';
 import { findPath } from '@/api/routeApi.ts';
 import { DrawPathCommand } from '@/bridge/commands/DrawPathCommand.ts';
+import NavigationBar from './NavigationBar.vue';
 import type { BuildingLonLatCenter } from '@/api/apiType.ts';
 
 let dialogVisible=ref(false)
 let dispatcher:Dispatcher;
 let engine:Engine;
+let isSetStart=ref(false)
+let isSetEnd=ref(false)
+let isReset=ref(true)
+
 
 const hoverBuilding=ref<Building|null>(null)
 const isObjectConfig=ref(false)
@@ -110,7 +119,9 @@ function setStart(){
   }
   startBuilding.value=currentBuilding.value
   dispatcher.execute(new MarkStartCommand(currentBuilding.value))
+  isSetStart.value=true
   resetView()
+  
 }
 
 async function setEnd(){
@@ -124,6 +135,7 @@ async function setEnd(){
   }
   
   endBuilding.value=currentBuilding.value
+  isSetEnd.value=true
   dispatcher.execute(new MarkEndCommand(currentBuilding.value))
   startToEnd.start=getBuildingCenterLonLat(startBuilding.value as Building)
   startToEnd.end=getBuildingCenterLonLat(endBuilding.value as Building)
@@ -133,16 +145,25 @@ async function setEnd(){
     return
   }
   dispatcher.execute(new DrawPathCommand(res.data.path))
+  isReset.value=false
   resetView()
+  
 }
 
 function reset(){
+  if(startBuilding.value==null||endBuilding.value==null){
+    resetView()
+    return
+  }
   dispatcher.execute(new ClearNavigationCommand(startBuilding.value,endBuilding.value))
   startBuilding.value=null
   endBuilding.value=null
   currentBuilding.value=null
   startToEnd.start=[]
   startToEnd.end=[]
+  isSetStart.value=false
+  isSetEnd.value=false
+  isReset.value=true
   resetView()
 }
 
@@ -170,8 +191,13 @@ function resetView(){
 .search-bar{
   position: absolute;
   z-index: 10;
-  top: 25px;
+  top: 80px;
 
+}
+.nav-bar{
+  position: absolute;
+  z-index: 10;
+  top: 25px;
 }
 
 </style>
