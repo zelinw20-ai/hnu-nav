@@ -29,6 +29,7 @@ import { MarkEndCommand} from '@/bridge/commands/MarkEndCommand.ts'
 import { ClearNavigationCommand} from '@/bridge/commands/ClearNavigationCommand.ts'
 import { getBuildingCenterLonLat } from '@/bridge/domain.ts';
 import { findPath } from '@/api/routeApi.ts';
+import { DrawPathCommand } from '@/bridge/commands/DrawPathCommand.ts';
 import type { BuildingLonLatCenter } from '@/api/apiType.ts';
 
 let dialogVisible=ref(false)
@@ -127,7 +128,11 @@ async function setEnd(){
   startToEnd.start=getBuildingCenterLonLat(startBuilding.value as Building)
   startToEnd.end=getBuildingCenterLonLat(endBuilding.value as Building)
   const res=await findPath(startToEnd.start as number[],startToEnd.end as number[])
-  console.log(res)
+  if(!res.data.path||res.data.path.length===0){
+    ElMessage.error('未找到路径')
+    return
+  }
+  dispatcher.execute(new DrawPathCommand(res.data.path))
   resetView()
 }
 

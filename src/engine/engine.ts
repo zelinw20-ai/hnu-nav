@@ -47,6 +47,7 @@ export class Engine{
     private timer:Timer=new Timer();//定时器
     private isFly:boolean=false
     private allBuildingsCenter:Center={lon:0,lat:0}
+    private pathLine:Line2=new Line2()
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -388,5 +389,30 @@ export class Engine{
         const originMaterial=this.getMaterial(b.building)
         curMesh.material=originMaterial
         material.emissiveIntensity=0
+    }
+
+    drawPath(path:number[][]){
+        if(!path||path.length===0)return
+        this.clearPath()
+        const positions:number[]=[]
+        for(const v of path){
+            if(!v[0]||!v[1])return
+            const p=geoToScene(v[0],v[1],this.allBuildingsCenter)
+            positions.push(p.x,0.5,-p.z)
+        }
+        const geometry=new LineGeometry()
+        geometry.setPositions(positions)
+        const material=new LineMaterial({ color: 0xff6600, linewidth: 8 })
+        material.resolution.set(this.el.clientWidth,this.el.clientHeight)
+        this.pathLine=new Line2(geometry,material)
+        this.screen.add(this.pathLine)
+    }
+
+    clearPath(){
+        if(this.pathLine){
+            this.screen.remove(this.pathLine)
+            this.pathLine.geometry.dispose()
+            this.pathLine.material.dispose()
+        }
     }
 }

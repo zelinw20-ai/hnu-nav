@@ -9,5 +9,6 @@ export class ClearNavigationCommand{
     execute(engine :Engine){
         engine.untintBuilding(this.startBuilding)
         engine.untintBuilding(this.endBuilding)
+        engine.clearPath()
     }
 }
