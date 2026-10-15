@@ -16,6 +16,7 @@ import type { Tree } from './Type';
 import type { FlyState } from '../engine/Type';
 import { Timer } from 'three';
 import type { Center } from '../engine/Type';
+import type { FrameStats } from '../engine/Type';
 
 
 
@@ -46,8 +47,11 @@ export class Engine{
     private flyState:FlyState|null=null//飞状态
     private timer:Timer=new Timer();//定时器
     private isFly:boolean=false
-    private allBuildingsCenter:Center={lon:0,lat:0}
+    private allBuildingsCenter:Center={ lon: 110.320480, lat: 20.054509 }
     private pathLine:Line2|null=null
+    private frameCount=0
+    private fpsWindowStart=performance.now()
+    private loadTime:number=0.0;
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -65,7 +69,7 @@ export class Engine{
         this.labelRenderer.setSize(this.el.clientWidth, this.el.clientHeight)
     }
 
-    constructor(el:HTMLDivElement){
+    constructor(el:HTMLDivElement,private onFrame?:(stats:FrameStats)=>void){
 
         this.el=el;
 
@@ -157,6 +161,24 @@ export class Engine{
                     this.isFly=false
                 }
             }
+            this.frameCount++
+            const now=performance.now()
+            const elapsed=now-this.fpsWindowStart
+            if(elapsed>=500){
+                const fps=(this.frameCount*1000)/elapsed
+                this.onFrame?.({
+                    fps,
+                    calls: this.renderer.info.render.calls,
+                    triangles: this.renderer.info.render.triangles,
+                    points: this.renderer.info.render.points,
+                    lines: this.renderer.info.render.lines,
+                    geometries: this.renderer.info.memory.geometries,
+                    textures: this.renderer.info.memory.textures,
+                    loadTime: this.loadTime,
+                })
+                this.frameCount=0
+                this.fpsWindowStart=now
+            }
         })
 
         window.addEventListener('resize',this.resizeHandle)
@@ -183,18 +205,23 @@ export class Engine{
             }
         })
         this.renderer.forceContextLoss()
+        performance.clearMarks()
+        performance.clearMeasures()
         console.log("释放后",this.renderer.info.memory)
     }
 
     async buildingCampus(){
+        performance.mark('startLoad')
         const buildings= await loadBuildings();
+        performance.mark('endLoadBuildings')
         const roads=await loadRoads();
         const waters=await loadWater();
         const trees:Tree[]=await loadTrees();
         if(this.disposed){
             return
         }
-        this.allBuildingsCenter=getCenter(buildings);
+        this.allBuildingsCenter={ lon: 110.320480, lat: 20.054509 };
+        performance.mark('startRenderBuildings')
         for(let b of buildings){
             const shape=new THREE.Shape();
             const firstPoint=b.vertices[0]
@@ -236,6 +263,7 @@ export class Engine{
                 this.labels.push(label)
             }
         }
+        performance.mark('endRenderBuildings')
         const lineMaterial=new LineMaterial({
              color: 0xc0c0c0,
              linewidth: 5
@@ -305,7 +333,9 @@ export class Engine{
         crowns.instanceMatrix.needsUpdate=true
         this.screen.add(trunks)
         this.screen.add(crowns)
+        performance.mark('endLoad')
        // this.render()
+       this.loadTime=performance.measure('myLcp','startLoad','endLoad').duration
     }
     resetView(){
         this.flyTo(this.controls.position0,this.controls.target0);

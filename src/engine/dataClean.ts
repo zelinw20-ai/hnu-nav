@@ -7,7 +7,7 @@ import type { Building } from './Type';
 const LAT_THRESHOLD = 20.035
 
 export async function loadBuildings() :Promise<Building[]>{
-    const res=await fetch('/data/666.geojson')
+    const res=await fetch('data/buildings_merged.geojson')
     const geo=await res.json()
 
     const buildings:Building[]=[]

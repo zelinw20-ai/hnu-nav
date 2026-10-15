@@ -4,6 +4,7 @@
       <SearchBar class="search-bar" @select="onSelectBuilding"></SearchBar> 
       <NavigationBar class="nav-bar" :startName="startBuilding?.name||'起点'" :endName="endBuilding?.name||'终点'" @reset="reset"></NavigationBar>
       <div id="container" @pointerdown="onCanvasClick" @pointermove="onPointMove" @pointerleave="onPointLeave"></div>
+      <div ref="hudEl" class="hud"></div>
       </div>
     <BuildingDetailDialog v-model="dialogVisible"
      v-model:isObjectConfig="isObjectConfig"
@@ -35,7 +36,6 @@ import { getBuildingCenterLonLat } from '@/bridge/domain.ts';
 import { findPath } from '@/api/routeApi.ts';
 import { DrawPathCommand } from '@/bridge/commands/DrawPathCommand.ts';
 import NavigationBar from './NavigationBar.vue';
-import type { BuildingLonLatCenter } from '@/api/apiType.ts';
 
 let dialogVisible=ref(false)
 let dispatcher:Dispatcher;
@@ -43,6 +43,7 @@ let engine:Engine;
 let isSetStart=ref(false)
 let isSetEnd=ref(false)
 let isReset=ref(true)
+const hudEl=ref<HTMLDivElement>()
 
 
 const hoverBuilding=ref<Building|null>(null)
@@ -60,7 +61,12 @@ const startToEnd=reactive<{
 })
 
 onMounted( async()=>{
-  engine=new Engine(document.getElementById('container') as HTMLDivElement);
+  engine=new Engine(document.getElementById('container') as HTMLDivElement,(s)=>{
+    if(hudEl.value){
+      hudEl.value.textContent =
+        `FPS ${s.fps.toFixed(0)} | calls ${s.calls} | tris ${s.triangles} | lines ${s.lines} | geometries ${s.geometries} | textures ${s.textures} | loadTime ${s.loadTime.toFixed(2)}`
+    }
+  });
   dispatcher=new Dispatcher(engine);
 
 })
@@ -199,5 +205,16 @@ function resetView(){
   z-index: 10;
   top: 25px;
 }
-
+.hud {
+  position: absolute;
+  top: 120px;              /* 避开 NavigationBar(25px) 和 SearchBar(80px) */
+  left: 12px;
+  z-index: 20;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, .65);
+  color: #0f0;
+  font: 12px/1.7 monospace;
+  border-radius: 6px;
+  pointer-events: none;    /* 不挡鼠标，楼栋还能点 */
+}
 </style>
