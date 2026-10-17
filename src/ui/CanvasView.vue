@@ -161,7 +161,7 @@ function reset(){
     resetView()
     return
   }
-  dispatcher.execute(new ClearNavigationCommand(startBuilding.value,endBuilding.value))
+  dispatcher.execute(new ClearNavigationCommand())
   startBuilding.value=null
   endBuilding.value=null
   currentBuilding.value=null
