@@ -16,7 +16,8 @@ import type { Tree } from './Type';
 import type { FlyState } from '../engine/Type';
 import { Timer } from 'three';
 import type { Center } from '../engine/Type';
-
+import type { FrameStats } from '../engine/Type';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 
 export class Engine{
@@ -39,15 +40,22 @@ export class Engine{
     private materialMap:Map<string,THREE.MeshLambertMaterial>=new Map()
     private labels:CSS2DObject[]=[]
     private buildingsMesh:THREE.Mesh[]=[]
-    private selectedMesh:THREE.Mesh|undefined=undefined;
+    private selectLayer:THREE.Mesh|undefined=undefined;
+    private startLayer:THREE.Mesh|undefined=undefined;
+    private endLayer:THREE.Mesh|undefined=undefined;
     private fadingMat:THREE.MeshLambertMaterial|null=null//高亮的淡入
     private fadeTarget=1
     private fadeSpeed=0.05//步长
     private flyState:FlyState|null=null//飞状态
     private timer:Timer=new Timer();//定时器
     private isFly:boolean=false
-    private allBuildingsCenter:Center={lon:0,lat:0}
+    private allBuildingsCenter:Center={ lon: 110.320480, lat: 20.054509 }
     private pathLine:Line2|null=null
+    private frameCount=0
+    private fpsWindowStart=performance.now()
+    private loadTime:number=0.0;
+    private aabbArr:{building:Building,aabb:THREE.Box3}[]=[]
+    private buildingsMap:Map<string,Building>=new Map()
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
         let m=this.materialMap.get(building)
@@ -65,7 +73,7 @@ export class Engine{
         this.labelRenderer.setSize(this.el.clientWidth, this.el.clientHeight)
     }
 
-    constructor(el:HTMLDivElement){
+    constructor(el:HTMLDivElement,private onFrame?:(stats:FrameStats)=>void){
 
         this.el=el;
 
@@ -157,6 +165,24 @@ export class Engine{
                     this.isFly=false
                 }
             }
+            this.frameCount++
+            const now=performance.now()
+            const elapsed=now-this.fpsWindowStart
+            if(elapsed>=500){
+                const fps=(this.frameCount*1000)/elapsed
+                this.onFrame?.({
+                    fps,
+                    calls: this.renderer.info.render.calls,
+                    triangles: this.renderer.info.render.triangles,
+                    points: this.renderer.info.render.points,
+                    lines: this.renderer.info.render.lines,
+                    geometries: this.renderer.info.memory.geometries,
+                    textures: this.renderer.info.memory.textures,
+                    loadTime: this.loadTime,
+                })
+                this.frameCount=0
+                this.fpsWindowStart=now
+            }
         })
 
         window.addEventListener('resize',this.resizeHandle)
@@ -183,18 +209,24 @@ export class Engine{
             }
         })
         this.renderer.forceContextLoss()
+        performance.clearMarks()
+        performance.clearMeasures()
         console.log("释放后",this.renderer.info.memory)
     }
 
     async buildingCampus(){
+        performance.mark('startLoad')
         const buildings= await loadBuildings();
+        performance.mark('endLoadBuildings')
         const roads=await loadRoads();
         const waters=await loadWater();
         const trees:Tree[]=await loadTrees();
         if(this.disposed){
             return
         }
-        this.allBuildingsCenter=getCenter(buildings);
+        this.allBuildingsCenter={ lon: 110.320480, lat: 20.054509 };
+        performance.mark('startRenderBuildings')
+        const groups=new Map<THREE.Material,THREE.ExtrudeGeometry[]>()
         for(let b of buildings){
             const shape=new THREE.Shape();
             const firstPoint=b.vertices[0]
@@ -205,15 +237,17 @@ export class Engine{
                     const point=geoToScene(p[0],p[1],this.allBuildingsCenter)
                     shape.lineTo(point.x,point.z)
                 }
-                const geometry=new THREE.ExtrudeGeometry(shape,{depth:getBuildingHeight(b.building)})
-                geometry.rotateX(-Math.PI/2)
-                const mesh=new THREE.Mesh(geometry,this.getMaterial(b.building))
-                mesh.castShadow = true
-                mesh.userData.building=b
-                this.buildingsMesh.push(mesh)
-                this.screen.add(mesh)
+                const geo=new THREE.ExtrudeGeometry(shape,{depth:getBuildingHeight(b.building)})
+                geo.rotateX(-Math.PI/2)
+                const mat=this.getMaterial(b.building)
+                const currMesh=new THREE.Mesh(geo,mat)
+                const aabb=new THREE.Box3().setFromObject(currMesh)
+                this.aabbArr.push({building:b,aabb})
+                this.buildingsMap.set(b.osmId,b)
+                currMesh.dispose()
+                groups.get(mat)?.push(geo)??groups.set(mat,[geo])
             }
-            if(b.name){
+            if(b.name&&b.name!='未命名'){
                 let sumlon:number=0
                 let sumlat:number=0
                 for(let [lon,lat] of b.vertices){
@@ -236,6 +270,13 @@ export class Engine{
                 this.labels.push(label)
             }
         }
+        for(const [mat,geos] of groups){
+                    const merged=mergeGeometries(geos)
+                    const mesh=new THREE.Mesh(merged,mat)
+                    this.screen.add(mesh)
+                    geos.forEach(g=>g.dispose())
+                }
+        performance.mark('endRenderBuildings')
         const lineMaterial=new LineMaterial({
              color: 0xc0c0c0,
              linewidth: 5
@@ -305,7 +346,9 @@ export class Engine{
         crowns.instanceMatrix.needsUpdate=true
         this.screen.add(trunks)
         this.screen.add(crowns)
+        performance.mark('endLoad')
        // this.render()
+       this.loadTime=performance.measure('myLcp','startLoad','endLoad').duration
     }
     resetView(){
         this.flyTo(this.controls.position0,this.controls.target0);
@@ -320,29 +363,38 @@ export class Engine{
         )
         const raycaster=new THREE.Raycaster()
         raycaster.setFromCamera(ndc,this.camera)
-        const hits=raycaster.intersectObjects(this.buildingsMesh)
-        return hits.length? hits[0]?.object.userData.building:null
+        for(const item of this.aabbArr){
+            if(raycaster.ray.intersectsBox(item.aabb)){
+                return item.building
+            }
+        }
+        return null
     }
     //高亮
     highlightBuilding(b:Building|null){
-        if(this.selectedMesh){
-            const originMaterial=this.getMaterial(this.selectedMesh.userData.building.building)
-            this.selectedMesh.material=originMaterial
-            this.selectedMesh=undefined
+        if(this.selectLayer){
+            this.screen.remove(this.selectLayer)
+            this.selectLayer.geometry.dispose()
+            if(Array.isArray(this.selectLayer.material)){
+                this.selectLayer.material.forEach(m=>m.dispose())
+            }else{
+                this.selectLayer.material.dispose()
+            }
+            this.selectLayer=undefined
         }
         if(!b)return
-        const curMesh=this.buildingsMesh.find(m=>m.userData.building===b)
-        if(curMesh){
-            this.bloomRenderer.selectObject3d(curMesh)
-            this.selectedMesh=curMesh;
-            const material=curMesh.material as THREE.MeshLambertMaterial
-            const highLight=material.clone();
-            highLight.emissive=new THREE.Color(0xff8800)
-            highLight.emissiveIntensity=0
-            this.selectedMesh.material=highLight
-            this.fadingMat=highLight
-            this.fadeTarget=1
-        }
+        const overGeo=this.buildBuildingGeometry(b)
+        const overMat=this.getMaterial(b.building).clone()
+        overMat.polygonOffset=true
+        overMat.polygonOffsetFactor = -1
+        overMat.polygonOffsetUnits = -1
+        overMat.emissive=new THREE.Color(0xff8800)
+        //overMat.emissiveIntensity=0.5
+        this.fadingMat=overMat
+        this.fadeTarget=1
+        this.selectLayer=new THREE.Mesh(overGeo,overMat)
+        this.bloomRenderer.selectObject3d(this.selectLayer)
+        this.screen.add(this.selectLayer)
        // this.render()
     }
     //缓动函数
@@ -351,7 +403,7 @@ export class Engine{
     }
 
     findBuildingByOsmId(osmId:string):Building | null{
-        return this.buildingsMesh.find(m=>m.userData.building.osmId===osmId)?.userData.building
+        return this.buildingsMap.get(osmId)??null
     }
 
 
@@ -373,22 +425,45 @@ export class Engine{
     getCampusCenter() { return this.allBuildingsCenter }
 
     tintBuilding(b:Building,color:THREE.Color){
-        const curMesh=this.buildingsMesh.find(m=>m.userData.building.osmId===b.osmId)
-        if(!curMesh)return
-        const material=(curMesh.material as THREE.MeshLambertMaterial).clone()
-        material.emissive=color
-        material.emissiveIntensity=0.5
-        curMesh.material=material
+        const curGeo=this.buildBuildingGeometry(b)
+        if(!curGeo)return
+        const curMat=this.getMaterial(b.building).clone()
+        curMat.emissive=color
+        curMat.emissiveIntensity=0.5
+        curMat.polygonOffset=true
+        curMat.polygonOffsetFactor = -1
+        curMat.polygonOffsetUnits = -1
+        if(color.equals(new THREE.Color(0x4caf50))){
+            this.startLayer=new THREE.Mesh(curGeo,curMat)
+            this.screen.add(this.startLayer)
+        }else{
+            this.endLayer=new THREE.Mesh(curGeo,curMat)
+            this.screen.add(this.endLayer)
+        }
+        
     }
 
-    untintBuilding(b:Building|null){
-        if(!b)return
-        const curMesh=this.buildingsMesh.find(m=>m.userData.building.osmId===b.osmId)
-        if(!curMesh)return
-        const material=curMesh.material as THREE.MeshLambertMaterial
-        const originMaterial=this.getMaterial(b.building)
-        curMesh.material=originMaterial
-        material.emissiveIntensity=0
+    untintBuilding(){
+        if(this.startLayer){
+            this.screen.remove(this.startLayer)
+            this.startLayer.geometry.dispose()
+            if(Array.isArray(this.startLayer.material)){
+                this.startLayer.material.forEach(m=>m.dispose())
+            }else{
+                this.startLayer.material.dispose()
+            }
+        }
+        if(this.endLayer){
+            this.screen.remove(this.endLayer)
+            this.endLayer.geometry.dispose()
+            if(Array.isArray(this.endLayer.material)){
+                this.endLayer.material.forEach(m=>m.dispose())
+            }else{
+                this.endLayer.material.dispose()
+            }
+        }
+        this.startLayer=undefined
+        this.endLayer=undefined
     }
 
     drawPath(path:number[][]){
@@ -415,5 +490,21 @@ export class Engine{
             this.pathLine.material.dispose()
             this.pathLine=null
         }
+    }
+
+    buildBuildingGeometry(b:Building):THREE.ExtrudeGeometry{
+        const shape=new THREE.Shape()
+        const firstPoint=b.vertices[0]
+        if(firstPoint){
+                const first=geoToScene(firstPoint[0],firstPoint[1],this.allBuildingsCenter)
+                shape.moveTo(first.x,first.z)
+                for(let p of b.vertices.slice(1)){
+                    const point=geoToScene(p[0],p[1],this.allBuildingsCenter)
+                    shape.lineTo(point.x,point.z)
+                }
+            }
+        const geo=new THREE.ExtrudeGeometry(shape,{depth:getBuildingHeight(b.building)})
+        geo.rotateX(-Math.PI/2)
+        return geo
     }
 }

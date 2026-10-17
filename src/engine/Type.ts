@@ -31,3 +31,14 @@ export interface Center{
     lon:number
     lat:number
 }
+
+export type FrameStats={
+    calls:number,
+    fps:number,
+    triangles:number,
+    points: number       // 点（树 InstancedMesh 走这里）
+  lines: number        // 线（362 条 Line2 走这里）
+  geometries: number   // 几何体个数（累计值）
+  textures: number     // 纹理个数（累计值）
+  loadTime: number    // 加时间（累计值）
+}
