@@ -42,3 +42,8 @@ export type FrameStats={
   textures: number     // 纹理个数（累计值）
   loadTime: number    // 加时间（累计值）
 }
+
+export type chunkEntry={
+    building:Building,
+    matrix:THREE.Matrix4
+}
