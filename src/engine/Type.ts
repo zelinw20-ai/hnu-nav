@@ -47,3 +47,13 @@ export type chunkEntry={
     building:Building,
     matrix:THREE.Matrix4
 }
+
+export type BuildingIndex={
+    aabbArr:{building:Building,aabb:THREE.Box3}[]
+    buildingsMap:Map<string,Building>
+    chunksMap:Map<string,chunkEntry[]>
+}
+
+export type water={
+    vertices:[number,number][]
+}

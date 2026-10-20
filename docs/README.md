@@ -25,6 +25,7 @@ campus-nav 项目文档，分三类。
 | 文档 | 内容 |
 |---|---|
 | [架构-业务逻辑解耦重构方案.md](公共约束/架构-业务逻辑解耦重构方案.md) | 分层架构：RenderPort 依赖倒置、业务逻辑抽命令层 |
+| [engine模块化拆分方案.md](公共约束/engine模块化拆分方案.md) | engine.ts god class 拆分：renderers/interaction/navigation 三组 + 薄门面 + BuildingIndex |
 | [设计规范-玻璃拟态.md](公共约束/设计规范-玻璃拟态.md) | UI 玻璃拟态配方 + 设计变量 + 性能守则 |
 
 ## 📚 学习（技术学习笔记）
