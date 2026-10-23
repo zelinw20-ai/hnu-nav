@@ -1,0 +1,36 @@
+name: Deploy Frontend
+
+on:
+  push:
+    branches: [ feature/build-3d ]   # ① 监听这个分支的 push
+  workflow_dispatch:                 # ② 允许在 Actions 页面手动触发
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest           # ③ 跑在 GitHub 的 Ubuntu 容器里
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4    # ④ 把仓库代码拉到容器
+
+      - name: 安装 Node 22
+        uses: actions/setup-node@v4  # ⑤ 装 Node
+        with:
+          node-version: 22
+          cache: npm                 #    缓存 npm 依赖，二次构建更快
+
+      - name: 安装依赖
+        run: npm ci                  # ⑥ 严格按 lockfile 装依赖
+
+      - name: 构建
+        run: npm run build           # ⑦ 产出 dist/
+
+      - name: 部署到服务器
+        uses: easingthemes/ssh-deploy@v5  # ⑧ 用 rsync 推 dist
+        with:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          ARGS: "-rlgoDzvc -i"
+          SOURCE: "dist/"
+          REMOTE_HOST: ${{ secrets.SERVER_HOST }}
+          REMOTE_USER: ${{ secrets.SERVER_USER }}
+          TARGET: "/opt/hnu-frontend/dist/"
