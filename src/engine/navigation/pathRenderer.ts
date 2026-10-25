@@ -2,7 +2,8 @@ import * as THREE from "three";
 import type {Center} from "../Type";
 import { geoToScene } from "../geo";
 import { Line2, } from "three/examples/jsm/lines/Line2.js";
-import { LineGeometry,LineMaterial } from "three/examples/jsm/Addons.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js"
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js"
 export class pathRenderer{
 
     private pathLine:Line2|null=null

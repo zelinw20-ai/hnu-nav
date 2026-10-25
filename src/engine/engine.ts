@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { loadBuildings, loadRoads, loadWater, loadTrees } from './dataClean';
+import { loadRoads, loadWater, loadTrees, loadCampus,loadCell } from './dataClean';
 import type {Building, BuildingIndex} from './Type';
 import {getBuildingColor,} from './buildingStyle'
-import { CSS2DRenderer } from 'three/examples/jsm/Addons.js';
+import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { BloomRenderer } from './bloomRenderer';
 import type { Tree } from './Type';
 import { Timer } from 'three';
@@ -19,6 +19,8 @@ import { picker } from './interaction/picker';
 import { highlightManager } from './interaction/highlightManager';
 import { cameraController } from './navigation/cameraController';
 import { pathRenderer } from './navigation/pathRenderer';
+import { LazyLoad } from './lazyload/lazyLoad';
+
 
 
 export class Engine{
@@ -58,6 +60,10 @@ export class Engine{
     private picker:picker
     private highlightManager:highlightManager
     private cameraController:cameraController
+    private lazyLoad:LazyLoad;
+    private loadedCells=new Set<string>();
+    private penddingCells=new Set<string>();
+    private lastCheckout=new THREE.Vector3(Infinity,Infinity,Infinity)
 
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
@@ -107,6 +113,7 @@ export class Engine{
         this.controls.zoomToCursor = true
         this.controls.minDistance=20
         this.controls.maxDistance=6000
+        this.controls.zoomSpeed=2
         //this.controls.addEventListener('change',this.render)
         
 
@@ -196,11 +203,16 @@ export class Engine{
                 this.frameCount=0
                 this.fpsWindowStart=now
             }
+            if(this.camera.position.distanceTo(this.lastCheckout)>250){
+                this.lastCheckout.copy(this.camera.position)
+                this.loadCellInViewport()
+            }
         })
 
         window.addEventListener('resize',this.resizeHandle)
         this.el.appendChild(this.renderer.domElement);
-        
+        this.lazyLoad=new LazyLoad();
+
         this.buildingCampus();
         console.log("基线",this.renderer.info.memory)    
         
@@ -229,7 +241,7 @@ export class Engine{
 
     async buildingCampus(){
         performance.mark('startLoad')
-        const buildings= await loadBuildings();
+        const campusbuildings= await loadCampus();
         performance.mark('endLoadBuildings')
         const roads=await loadRoads();
         const waters=await loadWater();
@@ -239,10 +251,8 @@ export class Engine{
         }
         
         performance.mark('startRenderBuildings')
-        const {campus,outside}=this.buildingRenderer.splitBuildings(buildings)
-        this.buildingRenderer.renderCampus(campus)
-        this.buildingRenderer.buildChunks(outside)
-        this.buildingRenderer.renderOutsideChunks(this.buildingIndex.chunksMap)
+        this.buildingRenderer.renderCampus(campusbuildings)
+        this.loadCellInViewport()
         performance.mark('endRenderBuildings')
         
         this.roadRenderer=new roadRenderer(roads,
@@ -300,5 +310,29 @@ export class Engine{
     }
     clearPath(){
         this.pathRenderer.clearPath()
+    }
+    async loadCellInViewport(){
+        const cells=this.lazyLoad.visibleCell(this.camera,1500)
+        for(const id of cells){
+            if(this.loadedCells.has(id)||this.penddingCells.has(id)){   
+                continue
+            }
+            this.penddingCells.add(id)
+            try{
+                const buildings=await loadCell(id)
+                if(this.disposed){
+                    return 
+                }
+            this.buildingRenderer.buildChunks(buildings)
+            this.buildingRenderer.rerenderChunk(id)
+            this.loadedCells.add(id)
+            
+            }catch(e){
+                console.warn(`[engine] ${id} 加载失败`, e)
+            }finally{
+                this.penddingCells.delete(id)
+            }
+        }
+        console.log(this.buildingIndex)
     }
 }

@@ -2,7 +2,7 @@ import type { Building, BuildingIndex,Center,chunkEntry } from "../Type"
 import * as THREE from "three"
 import { geoToScene } from "../geo"
 import { getBuildingHeight } from "../buildingStyle"
-import { CSS2DObject } from "three/examples/jsm/Addons.js"
+import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js"
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 
 export class buildingRenderer{
@@ -12,6 +12,8 @@ export class buildingRenderer{
     private screen:THREE.Scene
     private labels:CSS2DObject[]=[]
     static CELL_SIZE=500;
+    private outsideGeo=new THREE.BoxGeometry(1,1,1)
+    
     constructor(buildingIndex:BuildingIndex,
         allBuildingsCenter:Center,
         getmaterial:(building:string)=>THREE.MeshLambertMaterial,
@@ -92,10 +94,9 @@ export class buildingRenderer{
     }
 
     renderOutsideChunks(chunksMap:Map<string,chunkEntry[]>){
-        const outsideGeo=new THREE.BoxGeometry(1,1,1)
         const outsideMat=this.getMaterial('yes')
         for(const [chunkId,entries] of chunksMap ){
-            const im=new THREE.InstancedMesh(outsideGeo,outsideMat,entries.length)
+            const im=new THREE.InstancedMesh(this.outsideGeo,outsideMat,entries.length)
             entries.forEach((e,index)=>{
                 im.setMatrixAt(index,e.matrix)
             })
@@ -103,6 +104,20 @@ export class buildingRenderer{
             im.frustumCulled=true
             this.screen.add(im)
         }
+    }
+    rerenderChunk(chunkId:string){
+        const entries=this.buildingIndex.chunksMap.get(chunkId)
+        if(!entries){
+            return
+        }
+        const outsideMat=this.getMaterial('yes')
+        const im=new THREE.InstancedMesh(this.outsideGeo,outsideMat,entries.length)
+        entries.forEach((e,index)=>{
+            im.setMatrixAt(index,e.matrix)
+        })
+        im.instanceMatrix.needsUpdate=true
+        im.frustumCulled=true
+        this.screen.add(im)
     }
 
     renderCampus(campus:Building[]){
