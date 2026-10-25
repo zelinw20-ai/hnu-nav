@@ -1,9 +1,12 @@
-import { EffectComposer, ThreeMFLoader } from "three/examples/jsm/Addons.js";
-import { RenderPass } from "three/examples/jsm/Addons.js";
-import { UnrealBloomPass } from "three/examples/jsm/Addons.js";
+
 import * as THREE from "three";
-import { OutputPass } from "three/examples/jsm/Addons.js";
-import {ShaderPass} from "three/examples/jsm/Addons.js";
+
+
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js"
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js"
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js"
 
 export class BloomRenderer{
     BLOOM_LAYER:number=1;

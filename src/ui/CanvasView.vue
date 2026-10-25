@@ -1,6 +1,6 @@
 <template>
      <button @click="resetView">重置视图</button>
-     <div>嘻嘻</div>
+     <span>戴婧牛逼66</span>
      <div class="canvas-wrapper">
       <SearchBar class="search-bar" @select="onSelectBuilding"></SearchBar> 
       <NavigationBar class="nav-bar" :startName="startBuilding?.name||'起点'" :endName="endBuilding?.name||'终点'" @reset="reset"></NavigationBar>

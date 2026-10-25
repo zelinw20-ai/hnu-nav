@@ -1,7 +1,9 @@
 import type { Road,Center } from "../Type";
 import * as THREE from "three";
 import { geoToScene } from "../geo";
-import { LineGeometry,Line2,LineMaterial } from "three/examples/jsm/Addons.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js"
+import { Line2 } from "three/examples/jsm/lines/Line2.js"
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js"
 export class roadRenderer{
 
     private roads: Road[];
