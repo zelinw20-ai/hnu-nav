@@ -333,6 +333,5 @@ export class Engine{
                 this.penddingCells.delete(id)
             }
         }
-        console.log(this.buildingIndex)
     }
 }

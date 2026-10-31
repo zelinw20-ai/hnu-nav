@@ -2,7 +2,7 @@ import axios from "axios";
 
 const service=axios.create({
     baseURL:import.meta.env.VITE_API_BASE||'/api',
-    timeout:7000
+    
 })
 
 service.interceptors.request.use(config=>{
