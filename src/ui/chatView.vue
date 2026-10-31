@@ -31,7 +31,6 @@ import { Search,Loading } from '@element-plus/icons-vue'
 import type { chatMessage } from './Type'
 import { chat } from '@/api/llmApi.ts'
 import { nextTick } from 'vue'
-import { defineEmits } from 'vue'
 const emit=defineEmits(['showBuilding','showPath'])
 
 
