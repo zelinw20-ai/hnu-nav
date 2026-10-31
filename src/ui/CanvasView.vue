@@ -1,6 +1,13 @@
 <template>
-     <button @click="resetView">重置视图</button>
-     <span>戴婧牛逼66</span>
+      <div class="chat-view" >
+        <div class="chat-button" @click="isOpen=!isOpen">
+          <el-icon><Pointer /></el-icon>
+        </div>
+        <ChatView :style="{transform:isOpen?'translateX(0)':'translateX(-200%)'}"
+        @showBuilding="onShowBuilding"
+        @showPath="onShowPath"
+        ></ChatView>
+      </div>
      <div class="canvas-wrapper">
       <SearchBar class="search-bar" @select="onSelectBuilding"></SearchBar> 
       <NavigationBar class="nav-bar" :startName="startBuilding?.name||'起点'" :endName="endBuilding?.name||'终点'" @reset="reset"></NavigationBar>
@@ -27,7 +34,7 @@ import { SelectBuildingCommand } from '@/bridge/commands/SelectBuildingCommand.t
 import {getBuilding} from '@/api/buildingsApi.ts';
 import type { Building } from '@/engine/Type.ts';
 import BuildingDetailDialog from './BuildingDetailDialog.vue'
-import type { BuildingDetail } from '@/api/apiType.ts'
+import type { BuildingDetail,structuredRoute,structuredBuilding } from '@/api/apiType.ts'
 import { ElMessage } from 'element-plus'
 import SearchBar from './SearchBar.vue'
 import { MarkStartCommand} from '@/bridge/commands/MarkStartCommand.ts'
@@ -37,6 +44,8 @@ import { getBuildingCenterLonLat } from '@/bridge/domain.ts';
 import { findPath } from '@/api/routeApi.ts';
 import { DrawPathCommand } from '@/bridge/commands/DrawPathCommand.ts';
 import NavigationBar from './NavigationBar.vue';
+import ChatView from './chatView.vue';
+import { Pointer } from '@element-plus/icons-vue'
 
 let dialogVisible=ref(false)
 let dispatcher:Dispatcher;
@@ -60,6 +69,7 @@ const startToEnd=reactive<{
   start:[],
   end:[]
 })
+const isOpen=ref(false)
 
 onMounted( async()=>{
   engine=new Engine(document.getElementById('container') as HTMLDivElement,(s)=>{
@@ -146,7 +156,9 @@ async function setEnd(){
   dispatcher.execute(new MarkEndCommand(currentBuilding.value))
   startToEnd.start=getBuildingCenterLonLat(startBuilding.value as Building)
   startToEnd.end=getBuildingCenterLonLat(endBuilding.value as Building)
+  console.log(startToEnd.start,startToEnd.end)
   const res=await findPath(startToEnd.start as number[],startToEnd.end as number[])
+  console.log(res)
   if(!res.data.path||res.data.path.length===0){
     ElMessage.error('未找到路径')
     return
@@ -184,8 +196,59 @@ onUnmounted(()=>{
 function resetView(){
   dispatcher.execute(new ResetViewCommand());
 }
+
+function onShowBuilding(building:structuredBuilding){
+  const targetBuilding=engine.findBuildingByOsmId(building.osmId)
+  if(!targetBuilding){
+    return
+  }
+  dispatcher.execute(new SelectBuildingCommand(targetBuilding))
+}
+function onShowPath(route:structuredRoute){
+  console.log(route)
+  dispatcher.execute(new MarkStartCommand(engine.findBuildingByOsmId(route.from.osmId)))
+  dispatcher.execute(new MarkEndCommand(engine.findBuildingByOsmId(route.to.osmId)))
+  dispatcher.execute(new DrawPathCommand(route.path))
+}
 </script>
 <style scoped>
+.chat-view{
+  position: absolute;
+  margin-top: 50px;
+  margin-left: 20px;
+  z-index: 10;
+  transition: transform .3s ease;
+}
+.chat-button{
+  position: fixed;
+  left: 20px;
+  top: 20px;
+  
+  z-index: 11;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 12px 48px rgba(20, 40, 60, 0.2);
+  color: #3b6fb6;
+  font-size: 22px;
+  cursor: pointer;
+  pointer-events: auto;   /* 恢复按钮可点击 */
+  transition: background .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.chat-button:hover{
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 12px 48px rgba(20, 40, 60, 0.28);
+}
+.chat-button:active{
+  transform: scale(0.92);
+}
 #container{
   height: 700px;
   width: 100%;

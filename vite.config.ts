@@ -6,6 +6,38 @@ import {visualizer} from 'rollup-plugin-visualizer'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
+import {readFileSync} from 'fs'
+import { writeFileSync, existsSync,readdirSync } from 'fs'
+import { createGzip } from 'zlib'
+import { pipeline } from 'stream/promises'
+import { createReadStream, createWriteStream } from 'fs'
+import path from 'path'
+import crypto from 'crypto'
+
+const compressPublicFiles=()=>{
+  return {
+    name:'compress-public-files',
+    async closeBundle(){
+      const publicDir=path.resolve(__dirname,'dist/data')
+      const cellDir=path.join(publicDir,'cells')
+      const targetFiles=readdirSync(cellDir)
+      for(const file of targetFiles){
+        const srcPath=path.join(cellDir,file)
+        const gzPath=srcPath+'.gz'
+        if (!existsSync(srcPath)) {
+          console.warn(`[compress] 文件不存在：${srcPath}`)
+          continue
+        }
+        await pipeline(
+          createReadStream(srcPath),
+          createGzip({level:9}),
+          createWriteStream(gzPath)
+        )
+        console.log(`[compress] 压缩完成：${srcPath} -> ${gzPath}`)
+      }
+    }
+  }
+}
 
 
 // https://vite.dev/config/
@@ -18,7 +50,8 @@ export default defineConfig({
       open:true
     }),
     AutoImport({ resolvers: [ElementPlusResolver()] }),
-  Components({ resolvers: [ElementPlusResolver()] }),
+    Components({ resolvers: [ElementPlusResolver()] }),
+    compressPublicFiles(),  
     //vueDevTools(),
   ],
   resolve: {
