@@ -6,13 +6,11 @@ import {visualizer} from 'rollup-plugin-visualizer'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
-import {readFileSync} from 'fs'
 import { writeFileSync, existsSync,readdirSync } from 'fs'
 import { createGzip } from 'zlib'
 import { pipeline } from 'stream/promises'
 import { createReadStream, createWriteStream } from 'fs'
 import path from 'path'
-import crypto from 'crypto'
 
 const compressPublicFiles=()=>{
   return {
@@ -66,5 +64,17 @@ export default defineConfig({
         changeOrigin:true
       }
     },
-  }
+  },
+  build: {
+  rollupOptions: {
+    output: {
+      manualChunks(id) {
+        if (id.includes('node_modules/three')) return 'three'
+        if (id.includes('node_modules/element-plus') ||
+            id.includes('node_modules/@element-plus')) return 'element-plus'
+      },
+    },
+  },
+},
 })
+
