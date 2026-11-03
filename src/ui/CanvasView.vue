@@ -27,7 +27,7 @@
 </template>
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted, reactive} from 'vue';
-import { Engine } from '../engine/engine.ts';
+import type { Engine } from '../engine/engine.ts';
 import { ResetViewCommand } from '../bridge/ResetViewCommand.ts';
 import { Dispatcher } from '../bridge/Dispatcher.ts';
 import { SelectBuildingCommand } from '@/bridge/commands/SelectBuildingCommand.ts';
@@ -49,7 +49,7 @@ import { Pointer } from '@element-plus/icons-vue'
 
 let dialogVisible=ref(false)
 let dispatcher:Dispatcher;
-let engine:Engine;
+let engine:Engine|null;
 let isSetStart=ref(false)
 let isSetEnd=ref(false)
 let isReset=ref(true)
@@ -72,7 +72,8 @@ const startToEnd=reactive<{
 const isOpen=ref(false)
 
 onMounted( async()=>{
-  engine=new Engine(document.getElementById('container') as HTMLDivElement,(s)=>{
+  const {Engine:EngineCtor}=await import('../engine/engine.ts')
+  engine=new EngineCtor(document.getElementById('container') as HTMLDivElement,(s)=>{
     if(hudEl.value){
       hudEl.value.textContent =
         `FPS ${s.fps.toFixed(0)} | calls ${s.calls} | tris ${s.triangles} | lines ${s.lines} | geometries ${s.geometries} | textures ${s.textures} | loadTime ${s.loadTime.toFixed(2)}`
@@ -83,7 +84,7 @@ onMounted( async()=>{
 })
 
 async function onCanvasClick(e:MouseEvent){
-  const building=engine.pickBuilding(e.clientX,e.clientY)
+  const building=engine?.pickBuilding(e.clientX,e.clientY)
   if(!building){
     return
   }
@@ -101,7 +102,10 @@ async function onCanvasClick(e:MouseEvent){
 }
 
 function onPointMove(e:PointerEvent){
-  const b=engine.pickBuilding(e.clientX,e.clientY)
+  const b=engine?.pickBuilding(e.clientX,e.clientY)
+  if(!b){
+    return
+  }
   if(b?.osmId!==hoverBuilding.value?.osmId){
     hoverBuilding.value=b;
     (e.target as HTMLElement) .style.cursor=b?'pointer':'default'
@@ -113,7 +117,7 @@ function onPointLeave(){
 }
 
 async function onSelectBuilding(osmId:string){
-  const building=engine.findBuildingByOsmId(osmId)
+  const building=engine?.findBuildingByOsmId(osmId)
   if(!building){
     return
   }
@@ -190,7 +194,7 @@ function reset(){
 
 onUnmounted(()=>{
   console.log('dispose');
-  engine.dispose();
+  engine?.dispose();
 })
 
 function resetView(){
@@ -198,7 +202,7 @@ function resetView(){
 }
 
 function onShowBuilding(building:structuredBuilding){
-  const targetBuilding=engine.findBuildingByOsmId(building.osmId)
+  const targetBuilding=engine?.findBuildingByOsmId(building.osmId)
   if(!targetBuilding){
     return
   }
@@ -206,8 +210,11 @@ function onShowBuilding(building:structuredBuilding){
 }
 function onShowPath(route:structuredRoute){
   console.log(route)
-  dispatcher.execute(new MarkStartCommand(engine.findBuildingByOsmId(route.from.osmId)))
-  dispatcher.execute(new MarkEndCommand(engine.findBuildingByOsmId(route.to.osmId)))
+  if(!engine){
+    return
+  }
+  dispatcher.execute(new MarkStartCommand(engine?.findBuildingByOsmId(route.from.osmId)))
+  dispatcher.execute(new MarkEndCommand(engine?.findBuildingByOsmId(route.to.osmId)))
   dispatcher.execute(new DrawPathCommand(route.path))
 }
 </script>

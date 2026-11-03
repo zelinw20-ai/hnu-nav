@@ -28,9 +28,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Search,Loading } from '@element-plus/icons-vue'
-import type { chatMessage } from './Type'
-import { chat } from '@/api/llmApi.ts'
+import type { chatMessage,callBack } from './Type'
 import { nextTick } from 'vue'
+
 const emit=defineEmits(['showBuilding','showPath'])
 
 
@@ -39,6 +39,48 @@ const messages=ref<chatMessage[]>([])
 const result=ref('')
 let isThinking=ref(false)
 const msgWrapper=ref<HTMLDivElement>()
+
+const callback:callBack={
+     onDelta:(content)=>{
+            
+            const aiMessage=messages.value[messages.value.length-1]
+            if(aiMessage?.content==='思考中...'){
+                aiMessage.content=''
+            }
+            if(!aiMessage){
+                return
+            }
+            aiMessage.status=undefined
+            aiMessage.content+=content
+            scrollToBottom()
+        },
+        onStructured:(structured)=>{
+            if(!structured){
+                return
+            }
+            switch(structured.type){
+                case 'building':
+                    emit('showBuilding',structured.building)
+                    break
+                case 'route':
+                    emit('showPath',structured.route)
+                    break
+            }
+        },
+        onError:(err)=>{
+            isThinking.value=false
+            messages.value.push({
+                id:Date.now().toString(),
+                role:'assistant',
+                content:err.message,
+            })
+            scrollToBottom()
+            console.log(err)
+        },
+        onDone:()=>{
+            isThinking.value=false
+        }
+}
 function scrollToBottom(){
     nextTick(()=>{
         if(msgWrapper.value){
@@ -68,28 +110,75 @@ async function sendMessage(){
     })
     scrollToBottom()
     const sendMessages=messages.value.filter(message=>message.status!=='thinking')
-    await chat(sendMessages as chatMessage[]).then(res=>{
-        result.value=res.response.reply
-        if(res.response.structured.type!=='none'){
-            res.response.structured.type=='building'?emit('showBuilding',res.response.structured.building):emit('showPath',res.response.structured.route)
-        }
-        messages.value.pop()
-        messages.value.push({
-            id:Date.now().toString(),
-            role:'assistant',
-            content:res.response.reply
+    streamChat(sendMessages,callback)
+        scrollToBottom()
+    }
+
+    async function streamChat(sendMessages:chatMessage[],callback:callBack){
+        let buffer=''
+       try{
+         const res=await fetch(`${import.meta.env.VITE_API_URL||'/api'}/llm/chatstream`,{
+            method:'POST',
+            headers:{
+                'Content-Type':'application/json',
+                'Accept':'text/event-stream'
+            },
+            body:JSON.stringify(sendMessages)
+            
         })
-        scrollToBottom()
-        isThinking.value=false
-    }).catch(err=>{
-        messages.value.pop()
-        messages.value.push({
-            id:Date.now().toString(),
-            role:'assistant',
-            content:err.message,
-        })})
-        scrollToBottom()
-        isThinking.value=false
+        if(!res.ok){
+            throw new Error('请求失败')
+        }
+        const reader=res.body?.getReader()
+        const decoder=new TextDecoder('utf-8')
+        while(true){
+            if(!reader){
+                break
+            }
+            const {value,done} =await  reader.read()
+            if(done){
+                callback.onDone()
+                break
+            }
+            buffer+=decoder.decode(value,{stream:true})
+            let sep
+            while((sep=buffer.indexOf('\n\n'))!==-1){
+                const chunk=buffer.slice(0,sep)
+                buffer=buffer.slice(sep+2)
+                if(!chunk.startsWith('data:')){
+                    continue
+                }
+                if(chunk.slice(5).trim()==='[DONE]'){
+                    callback.onDone()
+                    continue
+                }
+                const frame=JSON.parse(chunk.slice(5).trim())
+                switch(frame.type){
+                    case 'delta':
+                        callback.onDelta(frame.content)
+                        break
+                    case 'building':
+                        callback.onStructured({type:'building',building:frame.building})
+                        break
+                    case 'route':
+                        callback.onStructured({type:'route',route:frame.route})
+                        break
+                    case 'none':
+                        callback.onStructured({type:'none'})
+                        break
+                    case 'error':
+                        callback.onError(new Error(frame.error))
+                        break
+                }
+                
+
+            }
+        }
+       }catch(err){
+        console.log(err)
+        callback.onError(err)
+       }
+       
     }
 
 </script>
