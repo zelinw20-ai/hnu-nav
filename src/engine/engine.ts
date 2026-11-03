@@ -64,6 +64,7 @@ export class Engine{
     private loadedCells=new Set<string>();
     private penddingCells=new Set<string>();
     private lastCheckout=new THREE.Vector3(Infinity,Infinity,Infinity)
+    private readyQueue:Array<{id:string,buildings:Building[]}>=[]
 
 
     private getMaterial(building:string):THREE.MeshLambertMaterial{
@@ -207,6 +208,7 @@ export class Engine{
                 this.lastCheckout.copy(this.camera.position)
                 this.loadCellInViewport()
             }
+            this.nick()
         })
 
         window.addEventListener('resize',this.resizeHandle)
@@ -319,17 +321,29 @@ export class Engine{
             }
             this.penddingCells.add(id)
             try{
-                const buildings=await loadCell(id)
-                if(this.disposed){
-                    return 
-                }
+                loadCell(id).then(buildings=>{
+                    this.readyQueue.push({id,buildings})
+                    if(this.disposed){
+                        return 
+                    }
+                })
+            }catch(e){
+                console.warn(`[engine] ${id} load失败`, e)
+            }
+        }
+    }
+    nick(){
+        const start=performance.now()
+        while(this.readyQueue.length&&performance.now()-start<8){
+            const {id,buildings}=this.readyQueue.shift()!
+            try{
             this.buildingRenderer.buildChunks(buildings)
             this.buildingRenderer.rerenderChunk(id)
-            this.loadedCells.add(id)
-            
+            this.loadedCells.add(id)   
             }catch(e){
                 console.warn(`[engine] ${id} 加载失败`, e)
-            }finally{
+            }
+            finally{
                 this.penddingCells.delete(id)
             }
         }
